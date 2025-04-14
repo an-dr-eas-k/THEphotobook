@@ -26,6 +26,7 @@ class ThePhoto {
 	[int]$OrderPos;
 	[AdditionalMetaData]$MetaJsonFromTitle;
 	[System.Collections.ArrayList]$Messages = [System.Collections.ArrayList]::new()
+	$Metadata;
 
 
 	ThePhoto(	[System.IO.FileInfo]$Path	) {
@@ -64,8 +65,10 @@ class ThePhoto {
 				{ param($metadata) $metadata.ImageTag.Exif.Structure.GetDateTimeValue(0, 306) }
 			)) {
 			try {
-				$dateString = $try.Invoke($metadata)
-				break
+				$dateString = $try.Invoke($metadata)[0]
+				if ($dateString) {
+					break
+				}
 			}
 			catch {
 				# $this.Messages.Add( "error: $_") | Out-Null
@@ -88,20 +91,20 @@ class ThePhoto {
 	}
 
 	[void] readTagsWithTagLib([System.IO.FileInfo]$path) {
-		$metadata = $null
+		$this.Metadata = $null
 		try {
-			$metadata = $script:assembly.GetType("TagLib.File").GetMethod("Create", "String").Invoke($null, @($path.FullName))
+			$this.Metadata = $script:assembly.GetType("TagLib.File").GetMethod("Create", "String").Invoke($null, @($path.FullName))
 		}
 		catch {
 			"problem with image $path. You should delete all metadata with gthumb" | Write-Error
 			$_.InnerException | ConvertTo-Json | Write-Debug
 		}
-		$this.Height = $metadata.Properties.PhotoHeight
-		$this.Width = $metadata.Properties.PhotoWidth
+		$this.Height = $this.Metadata.Properties.PhotoHeight
+		$this.Width = $this.Metadata.Properties.PhotoWidth
 		$this.Upright = $this.Height -gt $this.Width
-		$this.Comment = ($metadata.Tag.Comment	-replace ("&", "\&") -replace ("digital camera", "")).Trim()
-		$this.MetaJsonFromTitle = ($metadata.Tag.Title ?? "" ) | ConvertFrom-Json -ErrorAction Continue
-		$this.readDateWithTagLib($metadata, $path)
+		$this.Comment = ($this.Metadata.Tag.Comment	-replace ("&", "\&") -replace ("digital camera", "")).Trim()
+		$this.MetaJsonFromTitle = ($this.Metadata.Tag.Title ?? "" ) | ConvertFrom-Json -ErrorAction Continue
+		$this.readDateWithTagLib($this.Metadata, $path)
 	}
 
 	[int] GetOptimalWidth() {
@@ -153,7 +156,7 @@ class ThePhoto {
 	}
 
 	[string] ToString() {
-		$validProperties = $this.GetType().GetProperties() | % Name | ? { $this.psobject.Properties[$_].Value }
+		$validProperties = $this.GetType().GetProperties() | ? Name -ne "Metadata" | % Name | ? { $this.psobject.Properties[$_].Value }
 		return $this | Select-Object $validProperties | ConvertTo-Json -Compress
 	}
 
@@ -169,23 +172,27 @@ class ThePhoto {
 function Read-ThePhotos {
 	[CmdletBinding()]
 	param(
-		[Parameter(Mandatory)]
+		[Parameter(Mandatory, ValueFromPipeline)]
 		$Path,
 		$SortProperty = "Date"
 	)
-	$OrderPos = 0
-	$OrderIncrement = 10
-	@( 
-		$Path `
-		| Get-ChildItem -File `
-		| % { $p = [ThePhoto]::new($_); $p | Write-Verbose; $p } `
-		| Sort-Object -Property $SortProperty `
-		| % { 
-			$OrderPos += $OrderIncrement; 
-			$_.OrderPos = $OrderPos;
-			$_ 
-		}
-	)
+	begin {
+		$OrderPos = 0
+		$OrderIncrement = 10
+	}
+	process {
+		@( 
+			$Path `
+			| Get-ChildItem -File `
+			| % { $p = [ThePhoto]::new($_); $p | Write-Verbose; $p } `
+			| Sort-Object -Property $SortProperty `
+			| % { 
+				$OrderPos += $OrderIncrement; 
+				$_.OrderPos = $OrderPos;
+				$_ 
+			}
+		)
+	}
 }
 
 function Write-ThePhotos {
@@ -195,7 +202,9 @@ function Write-ThePhotos {
 		$Path,
 		$SortProperty = "Date",
 		$Culture = "de_de",
-		$WinSize = 5
+		$WinSize = 5,
+		$First = $null,
+		$Skip = $null
 	)
 	[System.Threading.Thread]::CurrentThread.CurrentCulture = $Culture
 
@@ -210,6 +219,7 @@ function Write-ThePhotos {
 	$photos = @(Read-ThePhotos -Path $Path -SortProperty $SortProperty)
 
 	$neededSpace = 0
+	$pages = 0
 	for ($i = 0; $i -lt $photos.Length; $i++) {
 		[ThePhoto]$pmd = $photos[$i]
 		if (-not $pmd) {
@@ -228,13 +238,15 @@ function Write-ThePhotos {
 			}
 		}
 
-		if ($neededSpace -gt $script:MaxPageHeight) {
-			"\clearpage  % neededSpace: $neededSpace exeeds MaxPageHeight: $($script:MaxPageHeight)"
-			$neededSpace = 0
-		}
 		if ($pmd.ClearBefore() || ((!!$other) ? $other.ClearBefore() : $false) || ((!!$third) ? $third.ClearBefore() : $false)) {
 			"\clearpage  % clearBefore"
 			$neededSpace = 0
+			$pages++
+		}
+		elseif ($neededSpace -gt $script:MaxPageHeight) {
+			"\clearpage  % neededSpace: $neededSpace exeeds MaxPageHeight: $($script:MaxPageHeight)"
+			$neededSpace = 0
+			$pages++
 		}
 		"% neededSpace: $neededSpace" 
 
@@ -242,8 +254,15 @@ function Write-ThePhotos {
 		($pmd.GetOptimalHeight(), ((!!$other) ? $other.GetOptimalHeight() : 0), ((!!$third) ? $third.GetOptimalHeight() : 0)) `
 		| Sort-Object -Descending `
 		| Select-Object -First 1
+		if (($Skip -ne $null) -and ($pages -lt $Skip)) {
+			continue
+		}
 
 		Write-PhotoSegment -Photo $pmd -Other $other -Third $third
+
+		if (($null -ne $First) -and ($pages -gt $First)) {
+			return
+		}
 	}
 }
 
@@ -363,7 +382,8 @@ function New-ThePhotoSymbolicLink {
 	param(
 		$InputFiles = "*",
 		[Parameter(Mandatory)]
-		$OutputDir
+		$OutputDir,
+		$Prefix = ""
 	)
 	if (-not (Test-Path -Path $OutputDir)) {
 		throw "Output directory $OutputDir does not exist"
@@ -372,8 +392,8 @@ function New-ThePhotoSymbolicLink {
 	| % { 
 		New-Item `
 			-ItemType SymbolicLink `
-			-Value $_.Path `
-			-Path "./$($OutputDir)/$($_.GetOrderPos())__$($_.GetPath().Name)" `
+			-Target ($_.Path | Resolve-RelativePath -ReferencePath $OutputDir) `
+			-Name "./$($OutputDir)/$($Prefix)$($_.GetOrderPos())__$($_.GetPath().Name)" `
 		| Out-Null
 	} 
 }
