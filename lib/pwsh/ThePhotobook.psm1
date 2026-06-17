@@ -151,8 +151,8 @@ class ThePhoto {
 		return $this.Upright
 	}
 
-	[bool] HasCaption() {
-		return ($this.Comment + $this.GetHumanDate()).Length -gt 0
+	[bool] HasCaption($SuppressCaption = $false) {
+		return (-not $SuppressCaption) -and ($this.Comment + $this.GetHumanDate()).Length -gt 0
 	}
 	
 	[string] GetHumanDate() {
@@ -211,7 +211,8 @@ function Write-ThePhotos {
 		$Culture = "de_de",
 		$WinSize = 5,
 		$First = $null,
-		$Skip = $null
+		$Skip = $null,
+		[Switch]$SuppressCaption
 	)
 	[System.Threading.Thread]::CurrentThread.CurrentCulture = $Culture
 
@@ -268,7 +269,7 @@ function Write-ThePhotos {
 			continue
 		}
 
-		Write-PhotoSegment -Photo $pmd -Other $other -Third $third
+		Write-PhotoSegment -Photo $pmd -Other $other -Third $third -SuppressCaption:($SuppressCaption.ToBool())
 
 		if (($null -ne $First) -and ($pages -gt $First)) {
 			return
@@ -300,7 +301,8 @@ function Write-PhotoSegment {
 	param(
 		[ThePhoto]$Photo,
 		[ThePhoto]$Other = $null,
-		[ThePhoto]$Third = $null
+		[ThePhoto]$Third = $null,
+		[Switch]$SuppressCaption
 	)
 	$segment = ""
 	
@@ -309,21 +311,21 @@ function Write-PhotoSegment {
 
 		$firstSegment = ( "" `
 				+ "{$($Photo.Path | Resolve-RelativePath)}" `
-				+ "{$($Photo.GetHumanDate()); " `
+				+ "{$( if ($Photo.HasCaption( $SuppressCaption.ToBool() ) ) { $Photo.GetHumanDate() } )}; " `
 				+ "$($Photo.Comment)}" `
 				+ "`n% ThePhoto: " + ($Photo.ToString())
 		)
 
 		$secondSegment = ( "" `
 				+ "{$($Other.Path | Resolve-RelativePath)}" `
-				+ "{$($Other.GetHumanDate()); " `
+				+ "{$( if ($Other.HasCaption( $SuppressCaption.ToBool() ) ) { $Other.GetHumanDate() } )}; " `
 				+ "$($Other.Comment)}" `
 				+ "`n% ThePhoto: " + ($Other.ToString())
 		)
 
 		$thirdSegment = ( "" `
 				+ "{$($Third.Path | Resolve-RelativePath)}" `
-				+ "{$($Third.GetHumanDate()); " `
+				+ "{$( if ($Third.HasCaption( $SuppressCaption.ToBool() ) ) { $Third.GetHumanDate() } )}; " `
 				+ "$($Third.Comment)}" `
 				+ "`n% ThePhoto: " + ($Third.ToString())
 		)
@@ -336,7 +338,7 @@ function Write-PhotoSegment {
 		$first = ( "" `
 				+ "{$($Photo.Path | Resolve-RelativePath)}" `
 				+ "{$($Photo.GetOptimalWidth())mm}" `
-				+ "{$(if ($Photo.HasCaption()) { (@($Photo.GetHumanDate(), $Photo.Comment) -join "; ") } )}" `
+				+ "{$(if ($Photo.HasCaption( $SuppressCaption.ToBool() )) { (@($Photo.GetHumanDate(), $Photo.Comment) -join "; ") } )}" `
 				+ "`n% ThePhoto: " + ($Photo.ToString())
 		)
 
@@ -345,7 +347,7 @@ function Write-PhotoSegment {
 			$second = ( "" `
 					+ "{$($Other.Path | Resolve-RelativePath)}" `
 					+ "{$($Other.GetOptimalWidth())mm}" `
-					+ "{$(if ($Other.HasCaption()) {(@($Other.GetHumanDate(), $Other.Comment) -join "; ") } )}" `
+					+ "{$(if ($Other.HasCaption( $SuppressCaption.ToBool() )) {(@($Other.GetHumanDate(), $Other.Comment) -join "; ") } )}" `
 					+ "`n% ThePhoto: " + ($Other.ToString())
 			)
 		}
