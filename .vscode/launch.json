@@ -17,6 +17,12 @@
             "request": "launch",
             "script": "import-module ${workspaceFolder}/lib/pwsh/ThePhotobook.psd1 -force; write-thePhotos -Path ./media/*  -SortProperty Path -Verbose",
             "cwd": "/home/andreask/own/media/album/2024-12.monika/content"
-        }
+        },
+        {
+            "name": "Debug Read-ThePhotos",
+            "type": "PowerShell",
+            "request": "launch",
+            "script": "import-module ${workspaceFolder}/lib/pwsh/ThePhotobook.psd1 -force; Read-thePhotos -Path media/PXL_20240713_133515207.jpg -Verbose "
+        },
     ]
 }

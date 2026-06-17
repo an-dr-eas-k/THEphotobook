@@ -133,6 +133,13 @@ class ThePhoto {
 		# -and ($pmd.GetOptimalWidth() + $other.GetOptimalWidth() -lt $script:MaxPicWidth)) {
 	}
 
+	[bool] IsNeighborDemanded() {
+		return ($true `
+				-and $this.MetaJsonFromTitle `
+				-and $this.MetaJsonFromTitle.NeighborsWanted `
+				-and ($this.MetaJsonFromTitle.NeighborsWanted -ne 0) )
+	}
+
 	[bool] IsNeighborPossible() {
 		if ($this.MetaJsonFromTitle.NeighborsWanted -eq 0) {
 			return $false
@@ -184,7 +191,7 @@ function Read-ThePhotos {
 		@( 
 			$Path `
 			| Get-ChildItem -File `
-			| % { $p = [ThePhoto]::new($_); $p | Write-Verbose; $p } `
+			| % { write-debug "Processing file: $_"; $p = [ThePhoto]::new($_); $p | Write-Verbose; $p } `
 			| Sort-Object -Property $SortProperty `
 			| % { 
 				$OrderPos += $OrderIncrement; 
@@ -228,14 +235,17 @@ function Write-ThePhotos {
 		$photos[$i] = $null
 		[ThePhoto]$other = $null
 		[ThePhoto]$third = $null
-		if ($pmd.IsNeighborPossible()) {
+		if ($false `
+				-or ($pmd.IsNeighborDemanded()) `
+				-or ($pmd.IsNeighborPossible())) {
 			$other = Find-Neighbor -StartPos $i -WinSize $WinSize -PhotoList ([ref]$photos)
-			if ($true `
-					-and $other `
-					-and $pmd.RequestThirdNeighbor()) {
-				"%% searching for third neighbor primary is $($pmd.Path)"
-				$third = Find-Neighbor -StartPos ($i + 1) -WinSize $WinSize -PhotoList ([ref]$photos)
-			}
+		}
+
+		if ($true `
+				-and $other `
+				-and $pmd.RequestThirdNeighbor()) {
+			"%% searching for third neighbor primary is $($pmd.Path)"
+			$third = Find-Neighbor -StartPos ($i + 1) -WinSize $WinSize -PhotoList ([ref]$photos)
 		}
 
 		if ($pmd.ClearBefore() || ((!!$other) ? $other.ClearBefore() : $false) || ((!!$third) ? $third.ClearBefore() : $false)) {
@@ -277,7 +287,9 @@ function Find-Neighbor {
 	$r += (($StartPos + 1)..($StartPos + $WinSize))
 	foreach ($j in $r) {
 		[ThePhoto]$other = $PhotoList.Value[$j]
-		if ( ($other) -and ($other.IsNeighborPossible())) {
+		if ( $true `
+				-and ($other) `
+				-and ($other.IsNeighborPossible() -or $other.IsNeighborDemanded())) {
 			$PhotoList.Value[$j] = $null
 			return $other
 		}
