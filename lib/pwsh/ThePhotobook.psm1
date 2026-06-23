@@ -311,21 +311,21 @@ function Write-PhotoSegment {
 
 		$firstSegment = ( "" `
 				+ "{$($Photo.Path | Resolve-RelativePath)}" `
-				+ "{$( if ($Photo.HasCaption( $SuppressCaption.ToBool() ) ) { $Photo.GetHumanDate() } )}; " `
+				+ "{$( if ($Photo.HasCaption( $SuppressCaption.ToBool() ) ) { $Photo.GetHumanDate() } ); " `
 				+ "$($Photo.Comment)}" `
 				+ "`n% ThePhoto: " + ($Photo.ToString())
 		)
 
 		$secondSegment = ( "" `
 				+ "{$($Other.Path | Resolve-RelativePath)}" `
-				+ "{$( if ($Other.HasCaption( $SuppressCaption.ToBool() ) ) { $Other.GetHumanDate() } )}; " `
+				+ "{$( if ($Other.HasCaption( $SuppressCaption.ToBool() ) ) { $Other.GetHumanDate() } ); " `
 				+ "$($Other.Comment)}" `
 				+ "`n% ThePhoto: " + ($Other.ToString())
 		)
 
 		$thirdSegment = ( "" `
 				+ "{$($Third.Path | Resolve-RelativePath)}" `
-				+ "{$( if ($Third.HasCaption( $SuppressCaption.ToBool() ) ) { $Third.GetHumanDate() } )}; " `
+				+ "{$( if ($Third.HasCaption( $SuppressCaption.ToBool() ) ) { $Third.GetHumanDate() } ); " `
 				+ "$($Third.Comment)}" `
 				+ "`n% ThePhoto: " + ($Third.ToString())
 		)
