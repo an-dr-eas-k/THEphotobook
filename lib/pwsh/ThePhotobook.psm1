@@ -7,6 +7,8 @@
 $script:MaxPicWidth = 170
 $script:MaxPageHeight = 180
 $script:OptimalPicHeight = 115
+# $true: caption in Title, JSON in Comment (default); $false: legacy (caption in Comment, JSON in Title)
+$script:CaptionInTitle = $true
 
 class AdditionalMetaData {
 
@@ -24,15 +26,14 @@ class ThePhoto {
 	[datetime]$Date;
 	[string]$Comment;
 	[int]$OrderPos;
-	[AdditionalMetaData]$MetaJsonFromTitle;
+	[AdditionalMetaData]$MetaJsonFromComment;
 	[System.Collections.ArrayList]$Messages = [System.Collections.ArrayList]::new()
-	$Metadata;
 
 
 	ThePhoto(	[System.IO.FileInfo]$Path	) {
 		$this.Path = $Path
 		try {
-			$this.readTagsWithTagLib($Path)
+			$this.readTags($Path)
 		}
 		catch {
 			"problem with image $path" | Write-Error
@@ -56,77 +57,62 @@ class ThePhoto {
 		throw ("errors: ", $errors) 
 	}
 
-	[void] readDateWithTagLib($metadata, [System.IO.FileInfo]$path) {
-		# [TagLib.IFD.Tags.IFDEntryTag]::DateTime = 306, see below
-		$dateString = $null 
-		foreach ($try in @( 
-				{ param($metadata) $metadata.Tag.Exif.DateTimeOriginal },
-				{ param($metadata) $metadata.ImageTag.Xmp.DateTime },
-				{ param($metadata) $metadata.ImageTag.Exif.Structure.GetDateTimeValue(0, 306) }
-			)) {
-			try {
-				$dateString = $try.Invoke($metadata)[0]
-				if ($dateString) {
-					break
-				}
-			}
-			catch {
-				# $this.Messages.Add( "error: $_") | Out-Null
-			}
-		}
-		if (-not $dateString) {
-			$this.Messages.Add( "using imagemagick") | Out-Null 
-			$dateString = (& magick $path.FullName json: ) | ConvertFrom-Json | % { $_.Image.properties."exif:DateTime" } 
-		}
-		if (-not $dateString) {
-			$this.Messages.Add( "using LastWriteTime") | Out-Null
-			$dateString = $path.LastWriteTime 
-		}
-		if ($dateString -is [datetime]) {
-			$this.Date = $dateString
-		}
-		else {
-			$this.Date = $this.readPhotoDate($dateString)
-		}
-	}
-
-	[void] readTagsWithTagLib([System.IO.FileInfo]$path) {
-		$this.Metadata = $null
+	[void] readTags([System.IO.FileInfo]$path) {
+		$meta = $null
 		try {
-			$this.Metadata = $script:assembly.GetType("TagLib.File").GetMethod("Create", "String").Invoke($null, @($path.FullName))
+			$meta = Read-PhotoMetadata -Path $path
 		}
 		catch {
-			"problem with image $path. You should delete all metadata with gthumb" | Write-Error
-			$_.InnerException | ConvertTo-Json | Write-Debug
+			"could not read metadata of $path : $_" | Write-Error
 		}
-		$this.Height = $this.Metadata.Properties.PhotoHeight
-		$this.Width = $this.Metadata.Properties.PhotoWidth
+		$this.Width = $meta.Width
+		$this.Height = $meta.Height
 		$this.Upright = $this.Height -gt $this.Width
-		$this.Comment = ($this.Metadata.Tag.Comment	-replace ("&", "\&") -replace ("digital camera", "")).Trim()
-		$this.MetaJsonFromTitle = ($this.Metadata.Tag.Title ?? "" ) | ConvertFrom-Json -ErrorAction Continue
-		$this.readDateWithTagLib($this.Metadata, $path)
+		$captionTag = $script:CaptionInTitle ? $meta.Title : $meta.Comment
+		$jsonTag = $script:CaptionInTitle ? $meta.Comment : $meta.Title
+		$this.Comment = ("$captionTag" -replace ("&", "\&") -replace ("digital camera", "")).Trim()
+		$jsonTag = ($jsonTag ?? "").Trim()
+		if ($jsonTag.StartsWith("{")) {
+			$this.MetaJsonFromComment = $jsonTag | ConvertFrom-Json -ErrorAction Continue
+		}
+		elseif ($jsonTag.Length -gt 0) {
+			$this.Messages.Add("ignoring non-JSON control tag: $jsonTag") | Out-Null
+		}
+		if ($meta.Date) {
+			$this.Date = $meta.Date
+		}
+		else {
+			$this.Messages.Add("using LastWriteTime") | Out-Null
+			$this.Date = $path.LastWriteTime
+		}
 	}
 
 	[int] GetOptimalWidth() {
 
-		$fixedWidth = $this.MetaJsonFromTitle.FixedWidth
+		$fixedWidth = $this.MetaJsonFromComment.FixedWidth
 		if ($fixedWidth) {
 			return $fixedWidth
 		}
 
+		if ($this.Height -le 0) {
+			return $script:MaxPicWidth
+		}
 		return [Math]::Min($script:OptimalPicHeight / $this.Height * $this.Width, $script:MaxPicWidth)
 	}
 
 	[int] GetOptimalHeight() {
+		if ($this.Width -le 0) {
+			return 0
+		}
 		return $this.GetOptimalWidth() / $this.Width * $this.Height
 	}
 
 	[bool] ClearBefore() {
-		return $this.MetaJsonFromTitle.ClearBefore
+		return $this.MetaJsonFromComment.ClearBefore
 	}
 	
 	[bool] RequestThirdNeighbor() {
-		if ($this.MetaJsonFromTitle.NeighborsWanted -eq 2) {
+		if ($this.MetaJsonFromComment.NeighborsWanted -eq 2) {
 			return $true
 		}
 		return $false
@@ -135,13 +121,13 @@ class ThePhoto {
 
 	[bool] IsNeighborDemanded() {
 		return ($true `
-				-and $this.MetaJsonFromTitle `
-				-and $this.MetaJsonFromTitle.NeighborsWanted `
-				-and ($this.MetaJsonFromTitle.NeighborsWanted -ne 0) )
+				-and $this.MetaJsonFromComment `
+				-and $this.MetaJsonFromComment.NeighborsWanted `
+				-and ($this.MetaJsonFromComment.NeighborsWanted -ne 0) )
 	}
 
 	[bool] IsNeighborPossible() {
-		if ($this.MetaJsonFromTitle.NeighborsWanted -eq 0) {
+		if ($this.MetaJsonFromComment.NeighborsWanted -eq 0) {
 			return $false
 		}
 		if ($this.GetOptimalWidth() -gt ($script:MaxPicWidth / 3 * 2)) {
@@ -163,7 +149,7 @@ class ThePhoto {
 	}
 
 	[string] ToString() {
-		$validProperties = $this.GetType().GetProperties() | ? Name -ne "Metadata" | % Name | ? { $this.psobject.Properties[$_].Value }
+		$validProperties = $this.GetType().GetProperties() | % Name | ? { $this.psobject.Properties[$_].Value }
 		return $this | Select-Object $validProperties | ConvertTo-Json -Compress
 	}
 
@@ -181,9 +167,11 @@ function Read-ThePhotos {
 	param(
 		[Parameter(Mandatory, ValueFromPipeline)]
 		$Path,
-		$SortProperty = "Date"
+		$SortProperty = "Date",
+		[Switch]$LegacyFields
 	)
 	begin {
+		$script:CaptionInTitle = -not $LegacyFields.ToBool()
 		$OrderPos = 0
 		$OrderIncrement = 10
 	}
@@ -212,7 +200,8 @@ function Write-ThePhotos {
 		$WinSize = 5,
 		$First = $null,
 		$Skip = $null,
-		[Switch]$SuppressCaption
+		[Switch]$SuppressCaption,
+		[Switch]$LegacyFields
 	)
 	[System.Threading.Thread]::CurrentThread.CurrentCulture = $Culture
 
@@ -224,7 +213,7 @@ function Write-ThePhotos {
 	$jheadCmd = "jhead -autorot $jheadInput *>&1"
 	$jheadCmd | Write-Verbose
 	Invoke-Expression $jheadCmd | Write-Verbose
-	$photos = @(Read-ThePhotos -Path $Path -SortProperty $SortProperty)
+	$photos = @(Read-ThePhotos -Path $Path -SortProperty $SortProperty -LegacyFields:($LegacyFields.ToBool()))
 
 	$neededSpace = 0
 	$pages = 0
@@ -356,23 +345,6 @@ function Write-PhotoSegment {
 	$segment	| Write-Output
 }
 
-function Import-TagLibSharp {
-	[Cmdletbinding()]
-	param(
-		$NugetLibrary = "TagLibSharp",
-		$LibrarySegment = "taglibsharp/lib/netstandard2.0/TagLibSharp.dll"
-	)
-	$LibrarySegment = Join-Path $PSScriptRoot $LibrarySegment | Get-Item
-	if (-not (Test-Path $LibrarySegment)) {
-		$libDir = New-Item -ItemType Directory -Force "$($PSScriptRoot)/taglibsharp"
-		Register-PackageSource -Name MyNuGet -Location "https://www.nuget.org/api/v2" -ProviderName NuGet -Force
-		Find-Package -Provider NuGet -Name $NugetLibrary | Save-Package -Path $libDir
-		Expand-Archive "$libDir/*.nupkg" -DestinationPath $libDir
-	}
-	Add-Type -Path $LibrarySegment
-	$script:assembly = [System.Reflection.Assembly]::LoadFrom($LibrarySegment)
-}
-
 function Add-ThePhoto {
 	[Cmdletbinding()]
 	param(
@@ -420,9 +392,68 @@ function Read-ThePhotoTags {
 	)
 	$InputFile = $InputFile | Get-Item
 	$InputFile.FullName | Write-Verbose
-	$script:assembly.GetType("TagLib.File").GetMethod("Create", "String").Invoke($null, @(($InputFile.FullName)))
+	Read-PhotoMetadata -Path $InputFile
 }
 
-Import-TagLibSharp
+function Read-PhotoMetadata {
+	param([Parameter(Mandatory)][System.IO.FileInfo]$Path)
+	if (-not $script:MetadataExtractorLoaded) {
+		throw "MetadataExtractor is not available"
+	}
+	$dirs = [MetadataExtractor.ImageMetadataReader]::ReadMetadata($Path.FullName)
+	$tag = { param($dirName, $tagName)
+		$dirs | ? { $_.Name -eq $dirName } | % { $_.Tags } | ? { $_.Name -eq $tagName } | select -First 1 -ExpandProperty Description }
+	$xmp = @{}
+	$dirs | ? { $_.GetType().Name -eq "XmpDirectory" } | % { $_.GetXmpProperties().GetEnumerator() } | % { $xmp[$_.Key] = $_.Value }
+	$toInt = { param($v) if ($v) { [int](($v -split " ")[0]) } else { 0 } }
+	$firstInt = { param($pairs) foreach ($p in $pairs) { $v = & $toInt (& $tag $p[0] $p[1]); if ($v -gt 0) { return $v } } 0 }
+	$date = $null
+	$candidates = @((& $tag "Exif SubIFD" "Date/Time Original"), (& $tag "Exif IFD0" "Date/Time"), $xmp["exif:DateTimeOriginal"], $xmp["xmp:CreateDate"])
+	foreach ($c in $candidates) {
+		$parsed = [datetime]::MinValue
+		if ($c -and ([datetime]::TryParseExact($c, "yyyy:MM:dd HH:mm:ss", $null, "None", [ref]$parsed) -or [datetime]::TryParse($c, [ref]$parsed))) {
+			$date = $parsed
+			break
+		}
+	}
+	[pscustomobject]@{
+		Width   = & $firstInt @(@("JPEG", "Image Width"), @("Exif SubIFD", "Exif Image Width"), @("Exif IFD0", "Image Width"), @("PNG-IHDR", "Image Width"))
+		Height  = & $firstInt @(@("JPEG", "Image Height"), @("Exif SubIFD", "Exif Image Height"), @("Exif IFD0", "Image Height"), @("PNG-IHDR", "Image Height"))
+		Date    = $date
+		Title   = $xmp["dc:title[1]"] ?? (& $tag "IPTC" "Object Name")
+		Comment = (& $tag "Exif SubIFD" "User Comment") ?? $xmp["exif:UserComment[1]"] ?? $xmp["dc:description[1]"] ?? (& $tag "Exif IFD0" "Image Description")
+	}
+}
+
+function Import-MetadataExtractor {
+	[Cmdletbinding()]
+	param(
+		$Version = "2.9.3",
+		$XmpCoreVersion = "6.1.10.1"
+	)
+	$dir = Join-Path $PSScriptRoot "metadataextractor"
+	$mdDll = Join-Path $dir "metadataextractor/lib/net8.0/MetadataExtractor.dll"
+	$xmpDll = Join-Path $dir "xmpcore/lib/netstandard2.0/XmpCore.dll"
+	if (-not ((Test-Path $mdDll) -and (Test-Path $xmpDll))) {
+		foreach ($pkg in @(@("metadataextractor", $Version), @("xmpcore", $XmpCoreVersion))) {
+			$target = Join-Path $dir $pkg[0]
+			New-Item -ItemType Directory -Force $target | Out-Null
+			$nupkg = Join-Path $target "$($pkg[0]).zip"
+			Invoke-WebRequest -Uri "https://api.nuget.org/v3-flatcontainer/$($pkg[0])/$($pkg[1])/$($pkg[0]).$($pkg[1]).nupkg" -OutFile $nupkg
+			Expand-Archive $nupkg -DestinationPath $target -Force
+		}
+	}
+	try {
+		Add-Type -Path $xmpDll
+		Add-Type -Path $mdDll
+		$script:MetadataExtractorLoaded = $true
+	}
+	catch {
+		Write-Warning "MetadataExtractor could not be loaded: $_"
+		$script:MetadataExtractorLoaded = $false
+	}
+}
+
+Import-MetadataExtractor
 
 Export-ModuleMember -Function Write-ThePhotos, Add-ThePhoto, Read-ThePhotos, New-ThePhotoSymbolicLink, Read-ThePhotoTags

@@ -17,8 +17,8 @@ You see, photos with their date, the description, the style of upright shots, an
 1. You manually populate photos into the ```/media``` folder.
 1. You create symbolic links to content/media folder with `new-ThePhotoSymbolicLink`
 1. Use your preferred photo viewer and add exif metadata to coordinate the generation process
-   * the photo descriptions/comments to annotate the photos
-   * use the following tags in the title exif tag
+   * the photo title to annotate the photos (caption text)
+   * use the following JSON tags in the comment exif tag
      * FixedWidth (int): width of the photo, if original should be shrinked e.g to allow three rows of photos
 	 * NeighborsWanted (int): number of neighbors to search for upright pics. Default: 1
 	 * ClearBefore (bool): clears the page before adding the picture
@@ -28,6 +28,7 @@ You see, photos with their date, the description, the style of upright shots, an
 	 {'NeighborsWanted': 0}
 	 {'ClearBefore': true}
 	 ```
+   * Photos annotated the old way (caption in the comment tag, JSON in the title tag) can be processed with the `-LegacyFields` switch of `Write-ThePhotos`.
    * Set Picture time to 00:00:00 if you want to omit the date tag. 
 1. Import the attached ```pwsh``` module
 	```
