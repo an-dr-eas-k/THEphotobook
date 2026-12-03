@@ -45,4 +45,4 @@ You see, photos with their date, the description, the style of upright shots, an
 
 Install latex, pwsh and jhead.
 
-Place [MetadataExtractor](https://github.com/drewnoakes/metadata-extractor-dotnet) in ```lib/pwsh``` folder.
+The module needs [MetadataExtractor](https://github.com/drewnoakes/metadata-extractor-dotnet) and [XmpCore](https://github.com/Microsoft/XmpCore) (.NET 8 runtime). On first import, `Import-MetadataExtractor` downloads the NuGet packages `metadataextractor` 2.9.3 and `xmpcore` 6.1.10.1 from `api.nuget.org` into `lib/pwsh/metadataextractor` (requires internet access). To avoid the download, place the extracted packages there manually.
