@@ -256,12 +256,12 @@ function Write-ThePhotos {
 		}
 
 		if ($pmd.ClearBefore() || ((!!$other) ? $other.ClearBefore() : $false) || ((!!$third) ? $third.ClearBefore() : $false)) {
-			"\clearpage  % clearBefore"
+			if ($pages -ge $skipPages) { "\clearpage  % clearBefore" }
 			$neededSpace = 0
 			$pages++
 		}
 		elseif ($neededSpace -gt $script:MaxPageHeight) {
-			"\clearpage  % neededSpace: $neededSpace exeeds MaxPageHeight: $($script:MaxPageHeight)"
+			if ($pages -ge $skipPages) { "\clearpage  % neededSpace: $neededSpace exeeds MaxPageHeight: $($script:MaxPageHeight)" }
 			$neededSpace = 0
 			$pages++
 		}
