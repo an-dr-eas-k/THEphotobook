@@ -134,13 +134,6 @@ class ThePhoto {
 		return [Math]::Min($script:NeighborReferenceHeight / $this.Height * $this.Width, $script:MaxPicWidth) + $delta
 	}
 
-	[int] GetOptimalHeight() {
-		if ($this.Width -le 0) {
-			return 0
-		}
-		return $this.GetOptimalWidth() / $this.Width * $this.Height
-	}
-
 	[bool] ClearBefore() {
 		return $this.MetaJsonFromComment.ClearBefore
 	}
@@ -306,13 +299,14 @@ function Get-PhotoRowWidth {
 		[ThePhoto]$Other,
 		[ThePhoto]$Third
 	)
-	$configured = @($Photo, $Other, $Third) `
-	| Where-Object { $_ -and $_.MetaJsonFromComment -and $_.MetaJsonFromComment.FixedWidth } `
-	| ForEach-Object { $_.MetaJsonFromComment.FixedWidth }
-	if (-not $configured) {
-		return $script:MaxNeighborRowWidth
+	$photos = @($Photo, $Other, $Third) | Where-Object { $_ }
+	$fixedWidths = @($photos | ForEach-Object { $_.MetaJsonFromComment.FixedWidth } | Where-Object { $_ })
+	$width = $script:MaxNeighborRowWidth
+	if ($fixedWidths) {
+		$width = ($fixedWidths | Measure-Object -Minimum).Minimum
 	}
-	return ($configured | Measure-Object -Minimum).Minimum
+	$delta = ($photos | ForEach-Object { [int]($_.MetaJsonFromComment.FixedWidthDelta ?? 0) } | Measure-Object -Sum).Sum
+	return $width + $delta
 }
 
 function Get-OptimalPhotoRowHeight {
@@ -371,8 +365,10 @@ function Write-PhotoSegment {
 			continue
 		}
 		$relativePath = $candidate.Path | Resolve-RelativePath
-		$dateCaption = if ($candidate.HasCaption($SuppressCaption.ToBool())) { $candidate.GetHumanDate() } else { "" }
-		$caption = "$dateCaption; $($candidate.Comment)"
+		$caption = ""
+		if ($candidate.HasCaption($SuppressCaption.ToBool())) {
+			$caption = "$($candidate.GetHumanDate()); $($candidate.Comment)"
+		}
 		$segments += "{$relativePath}{$caption}`n% ThePhoto: $($candidate.ToString())"
 	}
 	$segments -join "`n  " | Write-Output

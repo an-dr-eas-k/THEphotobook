@@ -20,7 +20,7 @@ You see, photos with their date, the description, the style of upright shots, an
    * the photo title to annotate the photos (caption text)
    * use the following JSON tags in the comment exif tag
      * FixedWidth (int): total width in mm of the row for the photo. For a group of photos, the lowest configured FixedWidth in the group sets the width of the whole row; the photos share it at a common height (e.g. 120 for three photos may end up as 30 + 30 + 40 depending on their heights)
-       * prefix with `+` or `-` (e.g. `"+10"`, `"-10"`) to adjust the calculated default estimate by this delta instead of replacing it
+       * prefix with `+` or `-` (e.g. `"+10"`, `"-10"`) to adjust the row width by this delta instead of replacing it (deltas of all photos in a group are summed and applied to the group's row width, default 150 mm)
 	 * NeighborsWanted (int): number of neighbors to search for upright pics. Default: 1
 	 * ClearBefore (bool): clears the page before adding the picture
 	 * the tags can be given as a single JSON object or as an array of objects; later entries override earlier ones with the same key

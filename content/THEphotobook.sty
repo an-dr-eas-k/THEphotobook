@@ -49,17 +49,6 @@
 \newlength{\picwidthA}%
 \newlength{\picwidthB}%
 \newlength{\fullwidth}%
-\newlength{\pNMavailablewidth}%
-\newlength{\pNMimageheight}%
-\newlength{\pNMimagewidthA}%
-\newlength{\pNMimagewidthB}%
-\newlength{\pNMimagewidthC}%
-\newlength{\pNMslotwidthA}%
-\newlength{\pNMslotwidthB}%
-\newlength{\pNMslotwidthC}%
-\newsavebox{\pNMimageboxA}%
-\newsavebox{\pNMimageboxB}%
-\newsavebox{\pNMimageboxC}%
 \newcommand\bordercolor{black}
 \newcommand\captioncolor{white}
 \newcommand\borderwidth{2mm}
@@ -214,92 +203,83 @@
 
 \newlength{\pgap}
 \newlength{\picbottommargin}%
-\newlength{\pNMmaxrowheight}%
-	%% import one, two, or three floating fotos with equal image heights
-	% [optional]: maximum row height (default: no limit)
-	% #1: maximum row width
-	% #2: photo location  #3: caption
-	% #4: photo location (optional)  #5: caption
-	% #6: photo location (optional)  #7: caption
-	\NewDocumentCommand{\photoNouveauM}{O{} m m m m m m m}{%
-		\ifthenelse{\equal{#1}{}}{\setlength{\pNMmaxrowheight}{16383pt}}{\setlength{\pNMmaxrowheight}{#1}}%
-		\@photoNouveauM{#2}{#3}{#4}{#5}{#6}{#7}{#8}%
-	}
-	\newcommand{\@photoNouveauM}[7]{% {{{1
+\newlength{\pNMmaxheight}%
+\newlength{\pNMavailablewidth}%
+\newlength{\pNMimageheight}%
+\newsavebox{\pNMbox}%
+
+%% import one, two, or three floating fotos sharing one image height, options:
+% [optional]: maximum image height (default: no limit)
+% #1: row width
+% #2: photo location  #3: <caption>;<caption sub>
+% #4: photo location (optional)  #5: caption
+% #6: photo location (optional)  #7: caption
+\NewDocumentCommand{\photoNouveauM}{O{\maxdimen} m m m m m m m}{% {{{1
+	\setlength{\pNMmaxheight}{#1}%
+	\@photoNouveauM{#2}{#3}{#4}{#5}{#6}{#7}{#8}%
+}% }}}
+
+% The image height h is chosen so that all images plus borders and gaps fill the row width:
+% h * (aspect_A + aspect_B + aspect_C) = row width - borders - gaps
+\newcommand{\@photoNouveauM}[7]{% {{{1
 	\ifthenelse{\equal{#1}{}}{\setlength{\fullwidth}{0.97\textwidth}}{\setlength{\fullwidth}{#1}}%
 	\setlength{\pgap}{\borderwidth}%
 	\begin{figure}%
 		\centering%
-			\ifthenelse{\equal{#2}{}}{}{%
-				\def\pNMaspectA{0}%
-				\def\pNMaspectB{0}%
-				\def\pNMaspectC{0}%
-				\setlength{\pNMavailablewidth}{\fullwidth}%
-				\@pMmeasureSlot{\pNMaspectA}{\pNMimageboxA}{#2}%
-				\ifthenelse{\equal{#4}{}}{}{%
-					\@pMmeasureSlot{\pNMaspectB}{\pNMimageboxB}{#4}%
-					\addtolength{\pNMavailablewidth}{-\pgap}%
-				}%
-				\ifthenelse{\equal{#6}{}}{}{%
-					\@pMmeasureSlot{\pNMaspectC}{\pNMimageboxC}{#6}%
-					\addtolength{\pNMavailablewidth}{-\pgap}%
-				}%
-				\edef\pNMaspectSum{\fpeval{\pNMaspectA+\pNMaspectB+\pNMaspectC}}%
-				\setlength{\pNMimageheight}{\fpeval{\strip@pt\pNMavailablewidth/\pNMaspectSum}pt}%
-				\ifdim\pNMimageheight>\pNMmaxrowheight
-					\setlength{\pNMimageheight}{\pNMmaxrowheight}%
-				\fi
-				\@pMsetSlotWidth{\pNMimagewidthA}{\pNMaspectA}{\pNMslotwidthA}%
-				\ifthenelse{\equal{#4}{}}{}{%
-					\@pMsetSlotWidth{\pNMimagewidthB}{\pNMaspectB}{\pNMslotwidthB}%
-				}%
-				\ifthenelse{\equal{#6}{}}{}{%
-					\@pMsetSlotWidth{\pNMimagewidthC}{\pNMaspectC}{\pNMslotwidthC}%
-				}%
-				\@pMslot{\pNMimageheight}{\pNMslotwidthA}{#2}{#3}%
-				\ifthenelse{\equal{#4}{}}{}{%
-					\hskip\pgap%
-					\@pMslot{\pNMimageheight}{\pNMslotwidthB}{#4}{#5}%
-				}%
-				\ifthenelse{\equal{#6}{}}{}{%
-					\hskip\pgap%
-					\@pMslot{\pNMimageheight}{\pNMslotwidthC}{#6}{#7}%
-				}%
+		\ifthenelse{\equal{#2}{}}{}{%
+			\def\pNMaspectB{0}%
+			\def\pNMaspectC{0}%
+			\setlength{\pNMavailablewidth}{\fullwidth}%
+			\@pMmeasure{\pNMaspectA}{#2}%
+			\ifthenelse{\equal{#4}{}}{}{%
+				\addtolength{\pNMavailablewidth}{-\pgap}%
+				\@pMmeasure{\pNMaspectB}{#4}%
 			}%
+			\ifthenelse{\equal{#6}{}}{}{%
+				\addtolength{\pNMavailablewidth}{-\pgap}%
+				\@pMmeasure{\pNMaspectC}{#6}%
+			}%
+			\setlength{\pNMimageheight}{\fpeval{\strip@pt\pNMavailablewidth/(\pNMaspectA+\pNMaspectB+\pNMaspectC)}pt}%
+			\ifdim\pNMimageheight>\pNMmaxheight \setlength{\pNMimageheight}{\pNMmaxheight}\fi
+			\@pMslot{#2}{#3}%
+			\ifthenelse{\equal{#4}{}}{}{\hskip\pgap\@pMslot{#4}{#5}}%
+			\ifthenelse{\equal{#6}{}}{}{\hskip\pgap\@pMslot{#6}{#7}}%
+		}%
 	\end{figure}%
 }% }}}
 
-	\newcommand{\@pMmeasureSlot}[3]{%
-	\sbox{#2}{\includegraphics{#3}}%
-		\edef#1{\fpeval{\strip@pt\wd#2/\strip@pt\ht#2}}%
-		\addtolength{\pNMavailablewidth}{-\borderwidth}%
-		\addtolength{\pNMavailablewidth}{-\borderwidth}%
+%% Helper: store the aspect ratio (width/height) of an image in a macro and
+%% reserve the horizontal space of its frame
+% #1: macro receiving the aspect ratio  #2: image path
+\newcommand{\@pMmeasure}[2]{%
+	\sbox{\pNMbox}{\includegraphics{#2}}%
+	\edef#1{\fpeval{\strip@pt\wd\pNMbox/\strip@pt\ht\pNMbox}}%
+	\addtolength{\pNMavailablewidth}{-\borderwidth}%
+	\addtolength{\pNMavailablewidth}{-\borderwidth}%
 }
-	\newcommand{\@pMsetSlotWidth}[3]{%
-		\@pMsetImageWidth{#1}{#2}%
-		\setlength{#3}{#1}%
-		\addtolength{#3}{\borderwidth}%
-		\addtolength{#3}{\borderwidth}%
-	}
-	\newcommand{\@pMsetImageWidth}[2]{%
-	\setlength{#1}{\fpeval{\strip@pt\pNMimageheight*#2}pt}%
-}
-	\newcommand{\@pMslot}[4]{%
-		\def\capt@x{\StrBefore{#4}{;}}%
-		\def\subcapt@x{\StrBehind{#4}{;}}%
-		\ifthenelse{\equal{#4}{} \or \equal{#4}{;}}%
+
+%% Helper: one framed subfigure slot with the image height \pNMimageheight
+% #1: image path  #2: caption string (main;sub)
+\newcommand{\@pMslot}[2]{%
+	\def\capt@x{\StrBefore{#2}{;}}%
+	\def\subcapt@x{\StrBehind{#2}{;}}%
+	\ifthenelse{\equal{#2}{} \or \equal{#2}{;}}%
 		{\setlength{\picbottommargin}{\borderwidth}}%
 		{\setlength{\picbottommargin}{0.3em}}%
-	\begin{subfigure}[b]{#2}%
+	\sbox{\pNMbox}{\includegraphics[height=\pNMimageheight]{#1}}%
+	\setlength{\picwidth}{\wd\pNMbox}%
+	\addtolength{\picwidth}{\borderwidth}%
+	\addtolength{\picwidth}{\borderwidth}%
+	\begin{subfigure}[b]{\picwidth}%
 		\begin{mdframed}[align=center,linewidth=0pt,backgroundcolor=\bordercolor,%
 			userdefinedwidth=\textwidth,innerleftmargin=\borderwidth,%
 			innerrightmargin=\borderwidth,innertopmargin=\borderwidth,%
 			innerbottommargin=\picbottommargin]%
-			\includegraphics[height=#1]{#3}%
+			\usebox{\pNMbox}%
 			\if@filenames \mbox{}\\[-6ex]%
-				\_\textcolor{red}{\mbox{\textbf{\StrSubstitute{#3}{_}{\_}}}} \\[1ex]%
+				\_\textcolor{red}{\mbox{\textbf{\StrSubstitute{#1}{_}{\_}}}} \\[1ex]%
 			\fi%
-			\ifthenelse{\equal{#4}{} \or \equal{#4}{;}}{}{%
+			\ifthenelse{\equal{#2}{} \or \equal{#2}{;}}{}{%
 				\vskip0.1em%
 				\caption{{\color{\captioncolor}\textbf{\protect\capt@x}~~\protect\subcapt@x}}%
 			}%
