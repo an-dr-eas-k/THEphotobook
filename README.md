@@ -19,8 +19,8 @@ You see, photos with their date, the description, the style of upright shots, an
 1. Use your preferred photo viewer and add exif metadata to coordinate the generation process
    * the photo title to annotate the photos (caption text)
    * use the following JSON tags in the comment exif tag
-     * FixedWidth (int): width of the photo, if original should be shrinked e.g to allow three rows of photos
-       * prefix with `+` or `-` (e.g. `"+10"`, `"-10"`) to adjust the calculated default width by this delta instead of replacing it
+     * FixedWidth (int): estimated width used when deciding whether a photo can be grouped with neighbors; it no longer sets the rendered width
+       * prefix with `+` or `-` (e.g. `"+10"`, `"-10"`) to adjust the calculated default estimate by this delta instead of replacing it
 	 * NeighborsWanted (int): number of neighbors to search for upright pics. Default: 1
 	 * ClearBefore (bool): clears the page before adding the picture
 	 * the tags can be given as a single JSON object or as an array of objects; later entries override earlier ones with the same key

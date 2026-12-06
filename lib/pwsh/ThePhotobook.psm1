@@ -5,8 +5,10 @@
 #
 
 $script:MaxPicWidth = 170
+$script:MaxNeighborRowWidth = 150
 $script:MaxPageHeight = 180
-$script:OptimalPicHeight = 115
+# Used only to estimate widths for neighbor selection; it does not cap rendered height.
+$script:NeighborReferenceHeight = 115
 # $true: caption in Title, JSON in Comment (default); $false: legacy (caption in Comment, JSON in Title)
 $script:CaptionInTitle = $true
 
@@ -130,7 +132,7 @@ class ThePhoto {
 		if ($this.Height -le 0) {
 			return $script:MaxPicWidth + $delta
 		}
-		return [Math]::Min($script:OptimalPicHeight / $this.Height * $this.Width, $script:MaxPicWidth) + $delta
+		return [Math]::Min($script:NeighborReferenceHeight / $this.Height * $this.Width, $script:MaxPicWidth) + $delta
 	}
 
 	[int] GetOptimalHeight() {
@@ -179,7 +181,7 @@ class ThePhoto {
 			return ""
 		}
 		if ($this.Upright -and $this.Comment.Length -gt 0) {
-			return Get-Date -Format "dd.MMM.yy" -date $this.Date
+			return $this.Date.ToString("dd.MMM yy", [System.Globalization.CultureInfo]::InvariantCulture)
 		}
 		return Get-Date -Format "dd. MMMM yyyy" -date $this.Date
 	}
@@ -287,10 +289,7 @@ function Write-ThePhotos {
 		}
 		"% neededSpace: $neededSpace" 
 
-		$neededSpace += `
-		($pmd.GetOptimalHeight(), ((!!$other) ? $other.GetOptimalHeight() : 0), ((!!$third) ? $third.GetOptimalHeight() : 0)) `
-		| Sort-Object -Descending `
-		| Select-Object -First 1
+		$neededSpace += Get-OptimalPhotoRowHeight -Photo $pmd -Other $other -Third $third
 		if ($pages -lt $skipPages) {
 			continue
 		}
@@ -300,6 +299,26 @@ function Write-ThePhotos {
 
 		Write-PhotoSegment -Photo $pmd -Other $other -Third $third -SuppressCaption:($SuppressCaption.ToBool())
 	}
+}
+
+function Get-OptimalPhotoRowHeight {
+	param(
+		[ThePhoto]$Photo,
+		[ThePhoto]$Other,
+		[ThePhoto]$Third
+	)
+	$photos = @($Photo, $Other, $Third) | Where-Object { $null -ne $_ }
+	if (-not $photos) {
+		return 0
+	}
+	$aspectRatioSum = 0.0
+	foreach ($photo in $photos) {
+		if (($photo.Width -le 0) -or ($photo.Height -le 0)) {
+			return $script:MaxPageHeight
+		}
+		$aspectRatioSum += [double]$photo.Width / $photo.Height
+	}
+	return $script:MaxNeighborRowWidth / $aspectRatioSum
 }
 
 function Find-Neighbor {
@@ -329,56 +348,18 @@ function Write-PhotoSegment {
 		[ThePhoto]$Third = $null,
 		[Switch]$SuppressCaption
 	)
-	$segment = ""
-	
-	if ($Third) {
-		$prefix = "\photoNouveauM{$($script:MaxPicWidth)mm}"
-
-		$firstSegment = ( "" `
-				+ "{$($Photo.Path | Resolve-RelativePath)}" `
-				+ "{$( if ($Photo.HasCaption( $SuppressCaption.ToBool() ) ) { $Photo.GetHumanDate() } ); " `
-				+ "$($Photo.Comment)}" `
-				+ "`n% ThePhoto: " + ($Photo.ToString())
-		)
-
-		$secondSegment = ( "" `
-				+ "{$($Other.Path | Resolve-RelativePath)}" `
-				+ "{$( if ($Other.HasCaption( $SuppressCaption.ToBool() ) ) { $Other.GetHumanDate() } ); " `
-				+ "$($Other.Comment)}" `
-				+ "`n% ThePhoto: " + ($Other.ToString())
-		)
-
-		$thirdSegment = ( "" `
-				+ "{$($Third.Path | Resolve-RelativePath)}" `
-				+ "{$( if ($Third.HasCaption( $SuppressCaption.ToBool() ) ) { $Third.GetHumanDate() } ); " `
-				+ "$($Third.Comment)}" `
-				+ "`n% ThePhoto: " + ($Third.ToString())
-		)
-
-		$segment = ($prefix, $firstSegment, $secondSegment, $thirdSegment -join "`n  " )
-	}
-	else {
-		$prefix = "\photoNouveauN"
-
-		$first = ( "" `
-				+ "{$($Photo.Path | Resolve-RelativePath)}" `
-				+ "{$($Photo.GetOptimalWidth())mm}" `
-				+ "{$(if ($Photo.HasCaption( $SuppressCaption.ToBool() )) { (@($Photo.GetHumanDate(), $Photo.Comment) -join "; ") } )}" `
-				+ "`n% ThePhoto: " + ($Photo.ToString())
-		)
-
-		$second = "{}{}{}"
-		if ($Other) {
-			$second = ( "" `
-					+ "{$($Other.Path | Resolve-RelativePath)}" `
-					+ "{$($Other.GetOptimalWidth())mm}" `
-					+ "{$(if ($Other.HasCaption( $SuppressCaption.ToBool() )) {(@($Other.GetHumanDate(), $Other.Comment) -join "; ") } )}" `
-					+ "`n% ThePhoto: " + ($Other.ToString())
-			)
+	$segments = @("\photoNouveauM{$($script:MaxNeighborRowWidth)mm}")
+	foreach ($candidate in @($Photo, $Other, $Third)) {
+		if (-not $candidate) {
+			$segments += "{}{}"
+			continue
 		}
-		$segment = ($prefix, $first, $second -join "`n  " )
+		$relativePath = $candidate.Path | Resolve-RelativePath
+		$dateCaption = if ($candidate.HasCaption($SuppressCaption.ToBool())) { $candidate.GetHumanDate() } else { "" }
+		$caption = "$dateCaption; $($candidate.Comment)"
+		$segments += "{$relativePath}{$caption}`n% ThePhoto: $($candidate.ToString())"
 	}
-	$segment	| Write-Output
+	$segments -join "`n  " | Write-Output
 }
 
 function Add-ThePhoto {
