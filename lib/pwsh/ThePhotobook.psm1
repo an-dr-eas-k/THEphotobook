@@ -233,6 +233,7 @@ function Write-ThePhotos {
 
 	$neededSpace = 0
 	$pages = 0
+	$skipPages = if ($null -ne $Skip) { [int]$Skip } else { 0 }
 	for ($i = 0; $i -lt $photos.Length; $i++) {
 		[ThePhoto]$pmd = $photos[$i]
 		if (-not $pmd) {
@@ -270,15 +271,14 @@ function Write-ThePhotos {
 		($pmd.GetOptimalHeight(), ((!!$other) ? $other.GetOptimalHeight() : 0), ((!!$third) ? $third.GetOptimalHeight() : 0)) `
 		| Sort-Object -Descending `
 		| Select-Object -First 1
-		if (($Skip -ne $null) -and ($pages -lt $Skip)) {
+		if ($pages -lt $skipPages) {
 			continue
+		}
+		if (($null -ne $First) -and (($pages - $skipPages) -ge $First)) {
+			return
 		}
 
 		Write-PhotoSegment -Photo $pmd -Other $other -Third $third -SuppressCaption:($SuppressCaption.ToBool())
-
-		if (($null -ne $First) -and ($pages -gt $First)) {
-			return
-		}
 	}
 }
 
