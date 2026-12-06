@@ -15,6 +15,18 @@ class AdditionalMetaData {
 	[Nullable[int]]$FixedWidth
 	[Nullable[int]]$NeighborsWanted
 	[Nullable[bool]]$ClearBefore
+
+	# accepts a single JSON object or an array of objects; later entries override earlier ones
+	[void] MergeJson([string]$json) {
+		$entries = @($json | ConvertFrom-Json -ErrorAction Continue)
+		foreach ($entry in $entries) {
+			foreach ($prop in $entry.PSObject.Properties) {
+				if ($this.PSObject.Properties[$prop.Name]) {
+					$this.($prop.Name) = $prop.Value
+				}
+			}
+		}
+	}
 }
 
 class ThePhoto {
@@ -72,8 +84,9 @@ class ThePhoto {
 		$jsonTag = $script:CaptionInTitle ? $meta.Comment : $meta.Title
 		$this.Comment = ("$captionTag" -replace ("&", "\&") -replace ("digital camera", "")).Trim()
 		$jsonTag = ($jsonTag ?? "").Trim()
-		if ($jsonTag.StartsWith("{")) {
-			$this.MetaJsonFromComment = $jsonTag | ConvertFrom-Json -ErrorAction Continue
+		if ($jsonTag.StartsWith("{") -or $jsonTag.StartsWith("[")) {
+			$this.MetaJsonFromComment = [AdditionalMetaData]::new()
+			$this.MetaJsonFromComment.MergeJson($jsonTag)
 		}
 		elseif ($jsonTag.Length -gt 0) {
 			$this.Messages.Add("ignoring non-JSON control tag: $jsonTag") | Out-Null

@@ -22,11 +22,18 @@ You see, photos with their date, the description, the style of upright shots, an
      * FixedWidth (int): width of the photo, if original should be shrinked e.g to allow three rows of photos
 	 * NeighborsWanted (int): number of neighbors to search for upright pics. Default: 1
 	 * ClearBefore (bool): clears the page before adding the picture
+	 * the tags can be given as a single JSON object or as an array of objects; later entries override earlier ones with the same key
 	 example to allow easy pasting in your project:
 	 ```
 	 {'FixedWidth': 100}
-	 {'NeighborsWanted': 0}
-	 {'ClearBefore': true}
+	 ```
+	 or as an array:
+	 ```
+	 [
+		{'FixedWidth': 100}, 
+		{'NeighborsWanted': 0}, 
+		{'ClearBefore': true}
+	 ]
 	 ```
    * Photos annotated the old way (caption in the comment tag, JSON in the title tag) can be processed with the `-LegacyFields` switch of `Write-ThePhotos`.
    * Set Picture time to 00:00:00 if you want to omit the date tag. 
