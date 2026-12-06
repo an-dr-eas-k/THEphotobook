@@ -6,10 +6,9 @@
 
 $script:MaxPicWidth = 170
 $script:MaxNeighborRowWidth = 150
-$script:MaxPageHeight = 180
-# Used only to estimate widths for neighbor selection; it does not cap rendered height.
+$script:MaxPageHeight = 160
 $script:NeighborReferenceHeight = 115
-# $true: caption in Title, JSON in Comment (default); $false: legacy (caption in Comment, JSON in Title)
+$script:MaxMultiRowHeight = 115
 $script:CaptionInTitle = $true
 
 class AdditionalMetaData {
@@ -301,6 +300,21 @@ function Write-ThePhotos {
 	}
 }
 
+function Get-PhotoRowWidth {
+	param(
+		[ThePhoto]$Photo,
+		[ThePhoto]$Other,
+		[ThePhoto]$Third
+	)
+	$configured = @($Photo, $Other, $Third) `
+	| Where-Object { $_ -and $_.MetaJsonFromComment -and $_.MetaJsonFromComment.FixedWidth } `
+	| ForEach-Object { $_.MetaJsonFromComment.FixedWidth }
+	if (-not $configured) {
+		return $script:MaxNeighborRowWidth
+	}
+	return ($configured | Measure-Object -Minimum).Minimum
+}
+
 function Get-OptimalPhotoRowHeight {
 	param(
 		[ThePhoto]$Photo,
@@ -318,7 +332,7 @@ function Get-OptimalPhotoRowHeight {
 		}
 		$aspectRatioSum += [double]$photo.Width / $photo.Height
 	}
-	return $script:MaxNeighborRowWidth / $aspectRatioSum
+	return (Get-PhotoRowWidth -Photo $Photo -Other $Other -Third $Third) / $aspectRatioSum
 }
 
 function Find-Neighbor {
@@ -348,7 +362,9 @@ function Write-PhotoSegment {
 		[ThePhoto]$Third = $null,
 		[Switch]$SuppressCaption
 	)
-	$segments = @("\photoNouveauM{$($script:MaxNeighborRowWidth)mm}")
+	$rowWidth = Get-PhotoRowWidth -Photo $Photo -Other $Other -Third $Third
+	$rowHeightOption = if ($Other) { "[$($script:MaxMultiRowHeight)mm]" } else { "" }
+	$segments = @("\photoNouveauM$rowHeightOption{${rowWidth}mm}")
 	foreach ($candidate in @($Photo, $Other, $Third)) {
 		if (-not $candidate) {
 			$segments += "{}{}"

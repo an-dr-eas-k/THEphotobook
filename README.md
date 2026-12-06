@@ -19,7 +19,7 @@ You see, photos with their date, the description, the style of upright shots, an
 1. Use your preferred photo viewer and add exif metadata to coordinate the generation process
    * the photo title to annotate the photos (caption text)
    * use the following JSON tags in the comment exif tag
-     * FixedWidth (int): estimated width used when deciding whether a photo can be grouped with neighbors; it no longer sets the rendered width
+     * FixedWidth (int): total width in mm of the row for the photo. For a group of photos, the lowest configured FixedWidth in the group sets the width of the whole row; the photos share it at a common height (e.g. 120 for three photos may end up as 30 + 30 + 40 depending on their heights)
        * prefix with `+` or `-` (e.g. `"+10"`, `"-10"`) to adjust the calculated default estimate by this delta instead of replacing it
 	 * NeighborsWanted (int): number of neighbors to search for upright pics. Default: 1
 	 * ClearBefore (bool): clears the page before adding the picture
@@ -38,6 +38,7 @@ You see, photos with their date, the description, the style of upright shots, an
 	 ```
    * Photos annotated the old way (caption in the comment tag, JSON in the title tag) can be processed with the `-LegacyFields` switch of `Write-ThePhotos`.
    * Set Picture time to 00:00:00 if you want to omit the date tag. 
+   * Double and triple rows are capped at 115 mm height by default (`$script:MaxMultiRowHeight` in the module), so tall pictures don't dominate a page. Single pictures are not capped.
 1. Import the attached ```pwsh``` module
 	```
 	Import-Module -Force lib/pwsh/ThePhotobook.psm1
