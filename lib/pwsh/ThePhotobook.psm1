@@ -13,6 +13,7 @@ $script:CaptionInTitle = $true
 class AdditionalMetaData {
 
 	[Nullable[int]]$FixedWidth
+	[Nullable[int]]$FixedWidthDelta
 	[Nullable[int]]$NeighborsWanted
 	[Nullable[bool]]$ClearBefore
 
@@ -21,10 +22,28 @@ class AdditionalMetaData {
 		$entries = @($json | ConvertFrom-Json -ErrorAction Continue)
 		foreach ($entry in $entries) {
 			foreach ($prop in $entry.PSObject.Properties) {
-				if ($this.PSObject.Properties[$prop.Name]) {
+				if ($prop.Name -eq "FixedWidth") {
+					$this.SetFixedWidth($prop.Value)
+				}
+				elseif ($this.PSObject.Properties[$prop.Name]) {
 					$this.($prop.Name) = $prop.Value
 				}
 			}
+		}
+	}
+
+	hidden [void] SetFixedWidth($value) {
+		if (($value -is [string]) -and ($value -match '^[+-]\d+$')) {
+			$this.FixedWidthDelta = [int]$value
+			$this.FixedWidth = $null
+		}
+		elseif ((($value -is [int]) -or ($value -is [long])) -and ($value -lt 0)) {
+			$this.FixedWidthDelta = [int]$value
+			$this.FixedWidth = $null
+		}
+		else {
+			$this.FixedWidth = $value
+			$this.FixedWidthDelta = $null
 		}
 	}
 }
@@ -107,10 +126,11 @@ class ThePhoto {
 			return $fixedWidth
 		}
 
+		$delta = [int]($this.MetaJsonFromComment.FixedWidthDelta ?? 0)
 		if ($this.Height -le 0) {
-			return $script:MaxPicWidth
+			return $script:MaxPicWidth + $delta
 		}
-		return [Math]::Min($script:OptimalPicHeight / $this.Height * $this.Width, $script:MaxPicWidth)
+		return [Math]::Min($script:OptimalPicHeight / $this.Height * $this.Width, $script:MaxPicWidth) + $delta
 	}
 
 	[int] GetOptimalHeight() {
