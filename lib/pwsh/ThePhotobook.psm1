@@ -158,6 +158,9 @@ class ThePhoto {
 		if ($this.Date.ToLongTimeString() -eq "00:00:00") {
 			return ""
 		}
+		if ($this.Upright -and $this.Comment.Length -gt 0) {
+			return Get-Date -Format "dd.MMM.yy" -date $this.Date
+		}
 		return Get-Date -Format "dd. MMMM yyyy" -date $this.Date
 	}
 
