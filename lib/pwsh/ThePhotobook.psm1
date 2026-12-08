@@ -10,6 +10,9 @@ $script:MaxPageHeight = 160
 $script:NeighborReferenceHeight = 115
 $script:MaxMultiRowHeight = 115
 $script:CaptionInTitle = $true
+# German month names for caption dates; .NET month names depend on the machine's culture, so they are spelled out here
+$script:GermanMonths = @("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember")
+$script:GermanMonthsShort = @("Jan", "Feb", "März", "Apr", "Mai", "Juni", "Juli", "Aug", "Sep", "Okt", "Nov", "Dez")
 
 class AdditionalMetaData {
 
@@ -17,6 +20,9 @@ class AdditionalMetaData {
 	[Nullable[int]]$FixedWidthDelta
 	[Nullable[int]]$NeighborsWanted
 	[Nullable[bool]]$ClearBefore
+	[string]$BgColor
+	# problems found while merging, reported by the owning photo instead of aborting its tag reading
+	[System.Collections.ArrayList]$Warnings = [System.Collections.ArrayList]::new()
 
 	# accepts a single JSON object or an array of objects; later entries override earlier ones
 	[void] MergeJson([string]$json) {
@@ -26,10 +32,26 @@ class AdditionalMetaData {
 				if ($prop.Name -eq "FixedWidth") {
 					$this.SetFixedWidth($prop.Value)
 				}
+				elseif ($prop.Name -eq "BgColor") {
+					$this.SetBgColor($prop.Value)
+				}
 				elseif ($this.PSObject.Properties[$prop.Name]) {
 					$this.($prop.Name) = $prop.Value
 				}
 			}
+		}
+	}
+
+	# the value is emitted into the LaTeX source, so only plain color names (as defined with \definecolor) are accepted
+	hidden [void] SetBgColor($value) {
+		if ([string]::IsNullOrEmpty($value)) {
+			$this.BgColor = $null
+		}
+		elseif ($value -notmatch '^[A-Za-z][A-Za-z0-9]*$') {
+			$this.Warnings.Add("ignoring BgColor '$value': must be a LaTeX color name (letters and digits, as defined with \definecolor)") | Out-Null
+		}
+		else {
+			$this.BgColor = $value
 		}
 	}
 
@@ -56,6 +78,8 @@ class ThePhoto {
 	[int]$Height;
 	[bool]$Upright;
 	[datetime]$Date;
+	# false when the date comes from a date-only file name, so its midnight is not a missing time
+	[bool]$DateIsDateOnly;
 	[string]$Comment;
 	[int]$OrderPos;
 	[AdditionalMetaData]$MetaJsonFromComment;
@@ -107,12 +131,21 @@ class ThePhoto {
 		if ($jsonTag.StartsWith("{") -or $jsonTag.StartsWith("[")) {
 			$this.MetaJsonFromComment = [AdditionalMetaData]::new()
 			$this.MetaJsonFromComment.MergeJson($jsonTag)
+			foreach ($warning in $this.MetaJsonFromComment.Warnings) {
+				$this.Messages.Add($warning) | Out-Null
+			}
 		}
 		elseif ($jsonTag.Length -gt 0) {
 			$this.Messages.Add("ignoring non-JSON control tag: $jsonTag") | Out-Null
 		}
+		$fileNameDate = Read-PhotoDateFromFileName -Path $path
 		if ($meta.Date) {
 			$this.Date = $meta.Date
+		}
+		elseif ($fileNameDate) {
+			$this.Messages.Add("using date from file name") | Out-Null
+			$this.Date = $fileNameDate.Date
+			$this.DateIsDateOnly = -not $fileNameDate.HasTime
 		}
 		else {
 			$this.Messages.Add("using LastWriteTime") | Out-Null
@@ -169,13 +202,13 @@ class ThePhoto {
 	}
 	
 	[string] GetHumanDate() {
-		if ($this.Date.ToLongTimeString() -eq "00:00:00") {
+		if (-not $this.DateIsDateOnly -and $this.Date.ToLongTimeString() -eq "00:00:00") {
 			return ""
 		}
 		if ($this.Upright -and $this.Comment.Length -gt 0) {
-			return $this.Date.ToString("dd.MMM yy", [System.Globalization.CultureInfo]::InvariantCulture)
+			return "{0:dd}. {1} {2:yy}" -f $this.Date, $script:GermanMonthsShort[$this.Date.Month - 1], $this.Date
 		}
-		return Get-Date -Format "dd. MMMM yyyy" -date $this.Date
+		return "{0:dd}. {1} {2:yyyy}" -f $this.Date, $script:GermanMonths[$this.Date.Month - 1], $this.Date
 	}
 
 	[string] ToString() {
@@ -275,7 +308,7 @@ function Write-ThePhotos {
 			$pages++
 		}
 		elseif ($neededSpace -gt $script:MaxPageHeight) {
-			if ($pages -ge $skipPages) { "\clearpage  % neededSpace: $neededSpace exeeds MaxPageHeight: $($script:MaxPageHeight)" }
+			if ($pages -ge $skipPages) { "\clearpage  % neededSpace: $neededSpace exceeds MaxPageHeight: $($script:MaxPageHeight)" }
 			$neededSpace = 0
 			$pages++
 		}
@@ -357,8 +390,17 @@ function Write-PhotoSegment {
 		[Switch]$SuppressCaption
 	)
 	$rowWidth = Get-PhotoRowWidth -Photo $Photo -Other $Other -Third $Third
-	$rowHeightOption = if ($Other) { "[$($script:MaxMultiRowHeight)mm]" } else { "" }
-	$segments = @("\photoNouveauM$rowHeightOption{${rowWidth}mm}")
+	# the row's background color is taken from the first photo in the row that sets BgColor
+	$bgColor = @($Photo, $Other, $Third) | Where-Object { $_ } `
+		| ForEach-Object { $_.MetaJsonFromComment.BgColor } | Where-Object { $_ } | Select-Object -First 1
+	$rowOptions = ""
+	if ($Other -or $bgColor) {
+		$rowOptions += "[$(if ($Other) { "$($script:MaxMultiRowHeight)mm" })]"
+	}
+	if ($bgColor) {
+		$rowOptions += "[bgcolor=$bgColor]"
+	}
+	$segments = @("\photoNouveauM$rowOptions{${rowWidth}mm}")
 	foreach ($candidate in @($Photo, $Other, $Third)) {
 		if (-not $candidate) {
 			$segments += "{}{}"
@@ -422,6 +464,25 @@ function Read-ThePhotoTags {
 	$InputFile = $InputFile | Get-Item
 	$InputFile.FullName | Write-Verbose
 	Read-PhotoMetadata -Path $InputFile
+}
+
+# matches camera-style names such as IMG_20170829_180801.jpg or PXL_20210822_155738338.jpg (optional millisecond suffix)
+function Read-PhotoDateFromFileName {
+	param([Parameter(Mandatory)][System.IO.FileInfo]$Path)
+	if ($Path.Name -notmatch '(?<!\d)(\d{4})[-_]?(\d{2})[-_]?(\d{2})(?:[_-]?(\d{2})(\d{2})(\d{2})\d{0,3})?(?!\d)') {
+		return $null
+	}
+	$hasTime = [bool]$Matches[4]
+	$hour = if ($hasTime) { [int]$Matches[4] } else { 0 }
+	$minute = if ($hasTime) { [int]$Matches[5] } else { 0 }
+	$second = if ($hasTime) { [int]$Matches[6] } else { 0 }
+	try {
+		$date = [datetime]::new([int]$Matches[1], [int]$Matches[2], [int]$Matches[3], $hour, $minute, $second)
+		return [pscustomobject]@{ Date = $date; HasTime = $hasTime }
+	}
+	catch {
+		return $null
+	}
 }
 
 function Read-PhotoMetadata {

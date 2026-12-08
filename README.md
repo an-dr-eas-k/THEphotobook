@@ -23,6 +23,7 @@ You see, photos with their date, the description, the style of upright shots, an
        * prefix with `+` or `-` (e.g. `"+10"`, `"-10"`) to adjust the row width by this delta instead of replacing it (deltas of all photos in a group are summed and applied to the group's row width, default 150 mm)
 	 * NeighborsWanted (int): number of neighbors to search for upright pics. Default: 1
 	 * ClearBefore (bool): clears the page before adding the picture
+	 * BgColor (string): background color of the picture area (not the caption bar), a color name defined with `\definecolor`, e.g. `"giesrot"`. Use `"page"` to take the current page color (requires `\THEsetpagecolor` in `root.tex` instead of `\pagecolor`). For a group of photos, the first photo that sets it colors the picture areas of the whole row
 	 * the tags can be given as a single JSON object or as an array of objects; later entries override earlier ones with the same key
 	 example to allow easy pasting in your project:
 	 ```

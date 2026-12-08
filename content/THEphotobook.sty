@@ -39,7 +39,12 @@
 \renewcommand{\fnum@figure}{}
 
 \def\THEboxcolor#1{\gdef\@THEboxcolor{#1}}
+% sets the page color and remembers its name in \THEpagecolor (usable as bgcolor=page)
+\newcommand\THEpagecolor{}
+\newcommand\THEsetpagecolor[1]{\gdef\THEpagecolor{#1}\pagecolor{#1}}
 \def\THEtextcolor#1{\gdef\@THEtextcolor{#1}}
+\newif\if@pNMbg
+\newif\if@pNMnocapt
 \newif\if@filenames
 \@filenamesfalse
 \newcommand\filenames{\@filenamestrue}
@@ -206,6 +211,8 @@
 \newlength{\pNMmaxheight}%
 \newlength{\pNMavailablewidth}%
 \newlength{\pNMimageheight}%
+\newlength{\pNMpicbottom}%
+\newlength{\pNMpicskipbelow}%
 \newsavebox{\pNMbox}%
 
 %% import one, two, or three floating fotos sharing one image height, options:
@@ -214,9 +221,18 @@
 % #2: photo location  #3: <caption>;<caption sub>
 % #4: photo location (optional)  #5: caption
 % #6: photo location (optional)  #7: caption
-\NewDocumentCommand{\photoNouveauM}{O{\maxdimen} m m m m m m m}{% {{{1
-	\setlength{\pNMmaxheight}{#1}%
-	\@photoNouveauM{#2}{#3}{#4}{#5}{#6}{#7}{#8}%
+% optional keys: bgcolor=<color> sets the background of the picture areas only,
+% the caption bars keep \bordercolor
+% bgcolor=page uses the current page color (see \THEsetpagecolor)
+\define@key{pNM}{bgcolor}{\def\pNMbgarg{#1}\ifx\pNMbgarg\THEpagecolorkeyword\def\pNMpicbg{\THEpagecolor}\else\def\pNMpicbg{#1}\fi\@pNMbgtrue}
+\def\THEpagecolorkeyword{page}
+\NewDocumentCommand{\photoNouveauM}{O{\maxdimen} O{} m m m m m m m}{% {{{1
+	\begingroup
+	\ifthenelse{\equal{#1}{}}{\setlength{\pNMmaxheight}{\maxdimen}}{\setlength{\pNMmaxheight}{#1}}%
+	\def\pNMpicbg{\bordercolor}\@pNMbgfalse
+	\setkeys{pNM}{#2}%
+	\@photoNouveauM{#3}{#4}{#5}{#6}{#7}{#8}{#9}%
+	\endgroup
 }% }}}
 
 % The image height h is chosen so that all images plus borders and gaps fill the row width:
@@ -264,13 +280,38 @@
 	\def\capt@x{\StrBefore{#2}{;}}%
 	\def\subcapt@x{\StrBehind{#2}{;}}%
 	\ifthenelse{\equal{#2}{} \or \equal{#2}{;}}%
-		{\setlength{\picbottommargin}{\borderwidth}}%
-		{\setlength{\picbottommargin}{0.3em}}%
+		{\setlength{\picbottommargin}{\borderwidth}\@pNMnocaptfalse\@pNMnocapttrue}%
+		{\setlength{\picbottommargin}{0.3em}\@pNMnocaptfalse}%
 	\sbox{\pNMbox}{\includegraphics[height=\pNMimageheight]{#1}}%
 	\setlength{\picwidth}{\wd\pNMbox}%
 	\addtolength{\picwidth}{\borderwidth}%
 	\addtolength{\picwidth}{\borderwidth}%
 	\begin{subfigure}[b]{\picwidth}%
+	\if@pNMbg
+		% picture area and caption bar are separate boxes so only the picture gets \pNMpicbg
+		\if@pNMnocapt
+			\setlength{\pNMpicbottom}{\borderwidth}\setlength{\pNMpicskipbelow}{\topsep}%
+		\else
+			\setlength{\pNMpicbottom}{0pt}\setlength{\pNMpicskipbelow}{0pt}%
+		\fi
+		\begin{mdframed}[align=center,linewidth=0pt,backgroundcolor=\pNMpicbg,skipabove=\topsep,skipbelow=\pNMpicskipbelow,%
+			userdefinedwidth=\textwidth,innerleftmargin=\borderwidth,%
+			innerrightmargin=\borderwidth,innertopmargin=\borderwidth,%
+			innerbottommargin=\pNMpicbottom]%
+			\usebox{\pNMbox}%
+			\if@filenames \mbox{}\\[-6ex]%
+				\_\textcolor{red}{\mbox{\textbf{\StrSubstitute{#1}{_}{\_}}}} \\[1ex]%
+			\fi%
+		\end{mdframed}%
+		\if@pNMnocapt\else
+			\begin{mdframed}[align=center,linewidth=0pt,backgroundcolor=\bordercolor,skipabove=0pt,skipbelow=\topsep,%
+				userdefinedwidth=\textwidth,innerleftmargin=\borderwidth,%
+				innerrightmargin=\borderwidth,innertopmargin=0.1em,%
+				innerbottommargin=\picbottommargin]%
+				\caption{{\color{\captioncolor}\textbf{\protect\capt@x}~~\protect\subcapt@x}}%
+			\end{mdframed}%
+		\fi
+	\else
 		\begin{mdframed}[align=center,linewidth=0pt,backgroundcolor=\bordercolor,%
 			userdefinedwidth=\textwidth,innerleftmargin=\borderwidth,%
 			innerrightmargin=\borderwidth,innertopmargin=\borderwidth,%
@@ -284,6 +325,7 @@
 				\caption{{\color{\captioncolor}\textbf{\protect\capt@x}~~\protect\subcapt@x}}%
 			}%
 		\end{mdframed}%
+	\fi
 	\end{subfigure}%
 }
 
