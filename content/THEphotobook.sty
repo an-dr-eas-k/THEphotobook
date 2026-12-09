@@ -220,50 +220,48 @@
 \newsavebox{\pNMbox}%
 
 %% import one, two, or three floating fotos sharing one image height, options:
-% [optional]: maximum image height (default: no limit)
-% #1: row width
-% #2: photo location  #3: <caption>;<caption sub>
-% #4: photo location (optional)  #5: caption
-% #6: photo location (optional)  #7: caption
-% optional keys: bgcolor=<color> sets the background of the picture areas only,
+% optional keys: fullwidth=<combined photo-frame width for the row>, gap=<gap between photos>,
+% picheight=<maximum image height>, bgcolor=<color>
+% bgcolor sets the background of the picture areas only,
 % the caption bars keep \bordercolor
 % bgcolor=page uses the current page color (see \THEsetpagecolor)
-\define@key{pNM}{bgcolor}{\def\pNMbgarg{#1}\ifx\pNMbgarg\THEpagecolorkeyword\def\pNMpicbg{\THEpagecolor}\else\def\pNMpicbg{#1}\fi\@pNMbgtrue}
+\define@key{pNMrow}{bgcolor}{\def\pNMbgarg{#1}\ifx\pNMbgarg\THEpagecolorkeyword\def\pNMpicbg{\THEpagecolor}\else\def\pNMpicbg{#1}\fi\@pNMbgtrue}
 \def\THEpagecolorkeyword{page}
-\NewDocumentCommand{\photoNouveauM}{O{\maxdimen} O{} m m m m m m m}{% {{{1
+\define@key{pNMrow}{fullwidth}{\setlength{\fullwidth}{#1}}
+\define@key{pNMrow}{gap}{\setlength{\pgap}{#1}}
+\define@key{pNMrow}{picheight}{\setlength{\pNMmaxheight}{#1}}
+\NewDocumentCommand{\photoNouveauM}{O{} m m m m m m}{% {{{1
 	\begingroup
-	\ifthenelse{\equal{#1}{}}{\setlength{\pNMmaxheight}{\maxdimen}}{\setlength{\pNMmaxheight}{#1}}%
+	\setlength{\pNMmaxheight}{\maxdimen}%
+	\setlength{\fullwidth}{0.97\textwidth}%
+	\setlength{\pgap}{0pt}%
 	\def\pNMpicbg{\bordercolor}\@pNMbgfalse
-	\setkeys{pNM}{#2}%
-	\@photoNouveauM{#3}{#4}{#5}{#6}{#7}{#8}{#9}%
+	\setkeys{pNMrow}{#1}%
+	\@photoNouveauM{#2}{#3}{#4}{#5}{#6}{#7}%
 	\endgroup
 }% }}}
 
-% The image height h is chosen so that all images plus borders and gaps fill the row width:
-% h * (aspect_A + aspect_B + aspect_C) = row width - borders - gaps
-\newcommand{\@photoNouveauM}[7]{% {{{1
-	\ifthenelse{\equal{#1}{}}{\setlength{\fullwidth}{0.97\textwidth}}{\setlength{\fullwidth}{#1}}%
-	\setlength{\pgap}{\borderwidth}%
+% The image height h is chosen so that all images plus borders fill the row width;
+% inter-photo gaps are added outside that width.
+\newcommand{\@photoNouveauM}[6]{% {{{1
 	\begin{figure}%
 		\centering%
-		\ifthenelse{\equal{#2}{}}{}{%
+		\ifthenelse{\equal{#1}{}}{}{%
 			\def\pNMaspectB{0}%
 			\def\pNMaspectC{0}%
 			\setlength{\pNMavailablewidth}{\fullwidth}%
-			\@pMmeasure{\pNMaspectA}{#2}%
-			\ifthenelse{\equal{#4}{}}{}{%
-				\addtolength{\pNMavailablewidth}{-\pgap}%
-				\@pMmeasure{\pNMaspectB}{#4}%
+			\@pMmeasure{\pNMaspectA}{#1}%
+			\ifthenelse{\equal{#3}{}}{}{%
+				\@pMmeasure{\pNMaspectB}{#3}%
 			}%
-			\ifthenelse{\equal{#6}{}}{}{%
-				\addtolength{\pNMavailablewidth}{-\pgap}%
-				\@pMmeasure{\pNMaspectC}{#6}%
+			\ifthenelse{\equal{#5}{}}{}{%
+				\@pMmeasure{\pNMaspectC}{#5}%
 			}%
 			\setlength{\pNMimageheight}{\fpeval{\strip@pt\pNMavailablewidth/(\pNMaspectA+\pNMaspectB+\pNMaspectC)}pt}%
 			\ifdim\pNMimageheight>\pNMmaxheight \setlength{\pNMimageheight}{\pNMmaxheight}\fi
-			\@pMslot{#2}{#3}%
-			\ifthenelse{\equal{#4}{}}{}{\hskip\pgap\@pMslot{#4}{#5}}%
-			\ifthenelse{\equal{#6}{}}{}{\hskip\pgap\@pMslot{#6}{#7}}%
+			\@pMslot{#1}{#2}%
+			\ifthenelse{\equal{#3}{}}{}{\hskip\pgap\@pMslot{#3}{#4}}%
+			\ifthenelse{\equal{#5}{}}{}{\hskip\pgap\@pMslot{#5}{#6}}%
 		}%
 	\end{figure}%
 }% }}}

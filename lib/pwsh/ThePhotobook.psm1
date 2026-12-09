@@ -4,7 +4,7 @@
 # pwsh -wd (Get-Location) -command { ls ./media/ordered/ | %{ Write-ThePhotos -Path "$_/*" -SortProperty Path -Verbose > "./content.$($_.name.ToLower() -replace ' ','' ).tex" }; rm ./root.aux; make -B}
 #
 
-$script:MaxPicWidth = 170
+$script:MaxPicWidth = 180
 $script:MaxNeighborRowWidth = 160
 $script:MaxPageHeight = 160
 $script:NeighborReferenceHeight = 115
@@ -390,17 +390,25 @@ function Write-PhotoSegment {
 		[Switch]$SuppressCaption
 	)
 	$rowWidth = Get-PhotoRowWidth -Photo $Photo -Other $Other -Third $Third
+	$rowPhotos = @($Photo, $Other, $Third) | Where-Object { $_ }
+	$gapCount = $rowPhotos.Count - 1
+	$gapWidth = 0.0
+	if ($gapCount -gt 0) {
+		$gapWidth = [Math]::Max(0.0, ([double]$script:MaxPicWidth - $rowWidth) / $gapCount)
+	}
+	$gapText = $gapWidth.ToString("0.####", [System.Globalization.CultureInfo]::InvariantCulture)
 	# the row's background color is taken from the first photo in the row that sets BgColor
 	$bgColor = @($Photo, $Other, $Third) | Where-Object { $_ } `
-		| ForEach-Object { $_.MetaJsonFromComment.BgColor } | Where-Object { $_ } | Select-Object -First 1
-	$rowOptions = ""
-	if ($Other -or $bgColor) {
-		$rowOptions += "[$(if ($Other) { "$($script:MaxMultiRowHeight)mm" })]"
+	| ForEach-Object { $_.MetaJsonFromComment.BgColor } | Where-Object { $_ } | Select-Object -First 1
+	$rowOptions = @("fullwidth=${rowWidth}mm", "gap=${gapText}mm")
+	if ($Other) {
+		$rowOptions += "picheight=$($script:MaxMultiRowHeight)mm"
 	}
 	if ($bgColor) {
-		$rowOptions += "[bgcolor=$bgColor]"
+		$rowOptions += "bgcolor=$bgColor"
 	}
-	$segments = @("\photoNouveauM$rowOptions{${rowWidth}mm}")
+	$rowOptions = "[$($rowOptions -join ', ')]"
+	$segments = @("\photoNouveauM$rowOptions")
 	foreach ($candidate in @($Photo, $Other, $Third)) {
 		if (-not $candidate) {
 			$segments += "{}{}"
