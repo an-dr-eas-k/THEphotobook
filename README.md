@@ -33,8 +33,12 @@ You see, photos with their date, the description, the style of upright shots, an
 	 or as an array:
 	 ```
 	 [
-		{'NeighborsWanted': 2},
-		{'ClearBefore': true}
+		{
+			'PicHeight': 230,
+			'NeighborsWanted': 0,
+			'ClearBefore': false,
+			'BgColor': 'page'
+		}
 	 ]
 	 ```
    * Photos annotated the old way (caption in the comment tag, JSON in the title tag) can be processed with the `-LegacyFields` switch of `Write-ThePhotos`.
@@ -50,9 +54,16 @@ You see, photos with their date, the description, the style of upright shots, an
 	```
 	within the ```./content/``` folder.
 1. Call ```make``` to compile your first version of the photobook.
+   By default, `root.copy.pdf` remains a full-resolution copy of `root.pdf`.
+   To create a smaller copy with color and grayscale images downsampled to
+   300 DPI (JPEG quality 90; monochrome images use 600 DPI), run
+   `make COMPRESS_PDF=1`. This option requires
+   [Ghostscript](https://ghostscript.com/); set `GS` if its executable is not
+   named `gs`.
 
 ## Requirements
 
-Install latex, pwsh and jhead.
+Install latex, pwsh, and jhead. Ghostscript is only required when using
+`make COMPRESS_PDF=1`.
 
 The module needs [MetadataExtractor](https://github.com/drewnoakes/metadata-extractor-dotnet) and [XmpCore](https://github.com/Microsoft/XmpCore) (.NET 8 runtime). On first import, `Import-MetadataExtractor` downloads the NuGet packages `metadataextractor` 2.9.3 and `xmpcore` 6.1.10.1 from `api.nuget.org` into `lib/pwsh/metadataextractor` (requires internet access). To avoid the download, place the extracted packages there manually.

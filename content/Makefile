@@ -1,6 +1,18 @@
 LATEX	= pdflatex -halt-on-error
 BIBTEX	= bibtex
 MAKEINDEX = makeindex
+GS = gs
+COMPRESS_PDF ?= 0
+PDF_GS_OPTIONS = -sDEVICE=pdfwrite \
+	-dCompatibilityLevel=1.5 \
+	-dPDFSETTINGS=/printer \
+	-dDownsampleColorImages=true -dColorImageDownsampleType=/Bicubic \
+	-dColorImageResolution=300 -dColorImageDownsampleThreshold=1.0 \
+	-dDownsampleGrayImages=true -dGrayImageDownsampleType=/Bicubic \
+	-dGrayImageResolution=300 -dGrayImageDownsampleThreshold=1.0 \
+	-dDownsampleMonoImages=true -dMonoImageDownsampleType=/Subsample \
+	-dMonoImageResolution=600 -dMonoImageDownsampleThreshold=1.0 \
+	-dAutoFilterColorImages=false -dColorImageFilter=/DCTEncode -dJPEGQ=90
 COPY = if test -r $(<:%.tex=%.toc); then cp $(<:%.tex=%.toc) $(<:%.tex=%.toc.bak); fi
 RM = rm -f
 RERUN = "(There were undefined references|Rerun to get (cross-references|the bars) right)"
@@ -29,8 +41,15 @@ all : $(PDFCOPY)
 $(PDFF) : $(TEXF) content*.tex
 	@$(run-latex)
 
-$(PDFCOPY) : $(PDFF)
+$(PDFCOPY) : $(PDFF) Makefile FORCE
+ifeq ($(COMPRESS_PDF),1)
+	$(GS) $(PDF_GS_OPTIONS) -dNOPAUSE -dBATCH -dQUIET -sOutputFile="$@.tmp" "$<" && mv "$@.tmp" "$@"
+else
 	cp -a $(PDFF) $(PDFCOPY)
+endif
+
+.PHONY: FORCE
+FORCE:
 
 clean	:
 	  -rm -f $(PDFF:%.pdf=%.tex) $(PDFF:%.pdf=%.aux) $(PDFF:%.pdf=%.bbl) $(PDFF:%.pdf=%.blg) $(PDFF:%.pdf=%.log) $(PDFF:%.pdf=%.out) $(PDFF:%.pdf=%.idx) $(PDFF:%.pdf=%.ilg) $(PDFF:%.pdf=%.ind) $(PDFF:%.pdf=%.toc) $(DEP:%.tex=%.aux Rplots.pdf )
