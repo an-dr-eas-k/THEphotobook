@@ -19,27 +19,27 @@ You see, photos with their date, the description, the style of upright shots, an
 1. Use your preferred photo viewer and add exif metadata to coordinate the generation process
    * the photo title to annotate the photos (caption text)
    * use the following JSON tags in the comment exif tag
-     * FixedWidth (int): total width in mm of the photo frames in the row, excluding the gaps between photos. For a group of photos, the lowest configured FixedWidth in the group sets the width of the whole row; the photos share it at a common height (e.g. 120 for three photos may end up as 30 + 30 + 40 depending on their heights)
-       * prefix with `+` or `-` (e.g. `"+10"`, `"-10"`) to adjust the row width by this delta instead of replacing it (deltas of all photos in a group are summed and applied to the group's row width, default 160 mm). Neighbor rows distribute any remaining space up to `MaxPicWidth` evenly across their one (double) or two (triple) gaps.
+     * Generated rows use the same full width (170 mm by default). Images share a height capped at `MaxRowHeight` (123 mm by default); any unused width is distributed evenly between the photos in double and triple rows. Single photos retain their aspect ratio within the width and height caps.
+     * PicHeight (positive int): overrides the row's default maximum image height in millimeters, including allowing a value greater than `MaxRowHeight`. For a group, the lowest explicitly configured PicHeight is used.
+     * Non-empty legacy `FixedWidth` and `FixedWidthDelta` metadata is ignored, with a warning.
 	 * NeighborsWanted (int): number of neighbors to search for upright pics. Default: 1
 	 * ClearBefore (bool): clears the page before adding the picture
 	 * BgColor (string): background color of the picture area (not the caption bar), a color name defined with `\definecolor`, e.g. `"giesrot"`. Use `"page"` to take the current page color (requires `\THEsetpagecolor` in `root.tex` instead of `\pagecolor`). For a group of photos, the first photo that sets it colors the picture areas of the whole row
 	 * the tags can be given as a single JSON object or as an array of objects; later entries override earlier ones with the same key
 	 example to allow easy pasting in your project:
 	 ```
-	 {'FixedWidth': 100}
+	 {'NeighborsWanted': 0}
 	 ```
 	 or as an array:
 	 ```
 	 [
-		{'FixedWidth': 100}, 
-		{'NeighborsWanted': 0}, 
+		{'NeighborsWanted': 2},
 		{'ClearBefore': true}
 	 ]
 	 ```
    * Photos annotated the old way (caption in the comment tag, JSON in the title tag) can be processed with the `-LegacyFields` switch of `Write-ThePhotos`.
    * Set Picture time to 00:00:00 if you want to omit the date tag. 
-   * Double and triple rows are capped at 123 mm height by default (`$script:MaxMultiRowHeight` in the module), so tall pictures don't dominate a page. Single pictures are not capped. A direct `\photoNouveauM` call can override the cap with `picheight=<value>` in its optional key list.
+   * `Write-ThePhotos -FullWidth <mm>` overrides the generated rows' default full width (170 mm). A direct `\photoNouveauM` call can set `fullwidth`, `picheight`, `gap=auto`, and `bgcolor` in its optional key list.
 1. Import the attached ```pwsh``` module
 	```
 	Import-Module -Force lib/pwsh/ThePhotobook.psm1

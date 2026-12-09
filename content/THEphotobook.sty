@@ -215,34 +215,39 @@
 \newlength{\pNMmaxheight}%
 \newlength{\pNMavailablewidth}%
 \newlength{\pNMimageheight}%
+\newlength{\pNMgapremaining}%
 \newlength{\pNMpicbottom}%
 \newlength{\pNMpicskipbelow}%
+\newcount{\pNMgapcount}%
 \newsavebox{\pNMbox}%
 
 %% import one, two, or three floating fotos sharing one image height, options:
-% optional keys: fullwidth=<combined photo-frame width for the row>, gap=<gap between photos>,
+% optional keys: fullwidth=<target width for every row>, gap=auto or an explicit length,
 % picheight=<maximum image height>, bgcolor=<color>
-% bgcolor sets the background of the picture areas only,
+% gap=auto distributes any leftover width equally; bgcolor colors picture areas only,
 % the caption bars keep \bordercolor
 % bgcolor=page uses the current page color (see \THEsetpagecolor)
 \define@key{pNMrow}{bgcolor}{\def\pNMbgarg{#1}\ifx\pNMbgarg\THEpagecolorkeyword\def\pNMpicbg{\THEpagecolor}\else\def\pNMpicbg{#1}\fi\@pNMbgtrue}
 \def\THEpagecolorkeyword{page}
 \define@key{pNMrow}{fullwidth}{\setlength{\fullwidth}{#1}}
-\define@key{pNMrow}{gap}{\setlength{\pgap}{#1}}
+\define@key{pNMrow}{gap}{\def\pNMgaparg{#1}\ifx\pNMgaparg\THEautogapkeyword\@pNMautogaptrue\else\@pNMautogapfalse\setlength{\pgap}{#1}\fi}
 \define@key{pNMrow}{picheight}{\setlength{\pNMmaxheight}{#1}}
+\def\THEautogapkeyword{auto}
+\newif\if@pNMautogap
 \NewDocumentCommand{\photoNouveauM}{O{} m m m m m m}{% {{{1
 	\begingroup
 	\setlength{\pNMmaxheight}{\maxdimen}%
 	\setlength{\fullwidth}{0.97\textwidth}%
 	\setlength{\pgap}{0pt}%
+	\@pNMautogaptrue
 	\def\pNMpicbg{\bordercolor}\@pNMbgfalse
 	\setkeys{pNMrow}{#1}%
 	\@photoNouveauM{#2}{#3}{#4}{#5}{#6}{#7}%
 	\endgroup
 }% }}}
 
-% The image height h is chosen so that all images plus borders fill the row width;
-% inter-photo gaps are added outside that width.
+% Image height is limited by the target width and picheight; auto gaps use any
+% remaining width after that height limit is applied.
 \newcommand{\@photoNouveauM}[6]{% {{{1
 	\begin{figure}%
 		\centering%
@@ -259,6 +264,16 @@
 			}%
 			\setlength{\pNMimageheight}{\fpeval{\strip@pt\pNMavailablewidth/(\pNMaspectA+\pNMaspectB+\pNMaspectC)}pt}%
 			\ifdim\pNMimageheight>\pNMmaxheight \setlength{\pNMimageheight}{\pNMmaxheight}\fi
+			\if@pNMautogap
+				\pNMgapcount=0
+				\ifthenelse{\equal{#3}{}}{}{\advance\pNMgapcount by 1}%
+				\ifthenelse{\equal{#5}{}}{}{\advance\pNMgapcount by 1}%
+				\ifnum\pNMgapcount>0
+					\setlength{\pNMgapremaining}{\fpeval{max(0,\strip@pt\pNMavailablewidth-\strip@pt\pNMimageheight*(\pNMaspectA+\pNMaspectB+\pNMaspectC))}pt}%
+					\divide\pNMgapremaining by \pNMgapcount
+					\setlength{\pgap}{\pNMgapremaining}%
+				\fi
+			\fi
 			\@pMslot{#1}{#2}%
 			\ifthenelse{\equal{#3}{}}{}{\hskip\pgap\@pMslot{#3}{#4}}%
 			\ifthenelse{\equal{#5}{}}{}{\hskip\pgap\@pMslot{#5}{#6}}%

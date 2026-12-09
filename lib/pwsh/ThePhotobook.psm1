@@ -4,11 +4,12 @@
 # pwsh -wd (Get-Location) -command { ls ./media/ordered/ | %{ Write-ThePhotos -Path "$_/*" -SortProperty Path -Verbose > "./content.$($_.name.ToLower() -replace ' ','' ).tex" }; rm ./root.aux; make -B}
 #
 
-$script:MaxPicWidth = 180
-$script:MaxNeighborRowWidth = 160
+$script:FullWidth = 170
 $script:MaxPageHeight = 160
 $script:NeighborReferenceHeight = 115
-$script:MaxMultiRowHeight = 123
+$script:MaxRowHeight = 123
+# Keep aligned with \borderwidth in THEphotobook.sty for matching row-height estimates.
+$script:FrameBorderWidth = 2
 $script:CaptionInTitle = $true
 # German month names for caption dates; .NET month names depend on the machine's culture, so they are spelled out here
 $script:GermanMonths = @("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember")
@@ -16,8 +17,7 @@ $script:GermanMonthsShort = @("Jan", "Feb", "März", "Apr", "Mai", "Juni", "Juli
 
 class AdditionalMetaData {
 
-	[Nullable[int]]$FixedWidth
-	[Nullable[int]]$FixedWidthDelta
+	[Nullable[int]]$PicHeight
 	[Nullable[int]]$NeighborsWanted
 	[Nullable[bool]]$ClearBefore
 	[string]$BgColor
@@ -29,8 +29,11 @@ class AdditionalMetaData {
 		$entries = @($json | ConvertFrom-Json -ErrorAction Continue)
 		foreach ($entry in $entries) {
 			foreach ($prop in $entry.PSObject.Properties) {
-				if ($prop.Name -eq "FixedWidth") {
-					$this.SetFixedWidth($prop.Value)
+				if (($prop.Name -in @("FixedWidth", "FixedWidthDelta")) -and -not [string]::IsNullOrWhiteSpace([string]$prop.Value)) {
+					$this.Warnings.Add("ignoring $($prop.Name): photo rows use the configured full width") | Out-Null
+				}
+				elseif ($prop.Name -ieq "PicHeight") {
+					$this.SetPicHeight($prop.Value)
 				}
 				elseif ($prop.Name -eq "BgColor") {
 					$this.SetBgColor($prop.Value)
@@ -39,6 +42,18 @@ class AdditionalMetaData {
 					$this.($prop.Name) = $prop.Value
 				}
 			}
+		}
+	}
+
+	hidden [void] SetPicHeight($value) {
+		if ($null -eq $value) {
+			$this.PicHeight = $null
+		}
+		elseif ((($value -is [int]) -or ($value -is [long])) -and ($value -gt 0) -and ($value -le [int]::MaxValue)) {
+			$this.PicHeight = [int]$value
+		}
+		else {
+			$this.Warnings.Add("ignoring PicHeight '$value': must be a positive integer in millimeters") | Out-Null
 		}
 	}
 
@@ -55,20 +70,6 @@ class AdditionalMetaData {
 		}
 	}
 
-	hidden [void] SetFixedWidth($value) {
-		if (($value -is [string]) -and ($value -match '^[+-]\d+$')) {
-			$this.FixedWidthDelta = [int]$value
-			$this.FixedWidth = $null
-		}
-		elseif ((($value -is [int]) -or ($value -is [long])) -and ($value -lt 0)) {
-			$this.FixedWidthDelta = [int]$value
-			$this.FixedWidth = $null
-		}
-		else {
-			$this.FixedWidth = $value
-			$this.FixedWidthDelta = $null
-		}
-	}
 }
 
 class ThePhoto {
@@ -153,18 +154,12 @@ class ThePhoto {
 		}
 	}
 
-	[int] GetOptimalWidth() {
+	[int] GetOptimalWidth([int]$FullWidth) {
 
-		$fixedWidth = $this.MetaJsonFromComment.FixedWidth
-		if ($fixedWidth) {
-			return $fixedWidth
-		}
-
-		$delta = [int]($this.MetaJsonFromComment.FixedWidthDelta ?? 0)
 		if ($this.Height -le 0) {
-			return $script:MaxPicWidth + $delta
+			return $FullWidth
 		}
-		return [Math]::Min($script:NeighborReferenceHeight / $this.Height * $this.Width, $script:MaxPicWidth) + $delta
+		return [Math]::Min($script:NeighborReferenceHeight / $this.Height * $this.Width, $FullWidth)
 	}
 
 	[bool] ClearBefore() {
@@ -176,7 +171,7 @@ class ThePhoto {
 			return $true
 		}
 		return $false
-		# -and ($pmd.GetOptimalWidth() + $other.GetOptimalWidth() -lt $script:MaxPicWidth)) {
+		# -and ($pmd.GetOptimalWidth($FullWidth) + $other.GetOptimalWidth($FullWidth) -lt $FullWidth)) {
 	}
 
 	[bool] IsNeighborDemanded() {
@@ -186,11 +181,11 @@ class ThePhoto {
 				-and ($this.MetaJsonFromComment.NeighborsWanted -ne 0) )
 	}
 
-	[bool] IsNeighborPossible() {
+	[bool] IsNeighborPossible([int]$FullWidth) {
 		if ($this.MetaJsonFromComment.NeighborsWanted -eq 0) {
 			return $false
 		}
-		if ($this.GetOptimalWidth() -gt ($script:MaxPicWidth / 3 * 2)) {
+		if ($this.GetOptimalWidth($FullWidth) -gt ($FullWidth / 3 * 2)) {
 			return $false
 		}
 
@@ -263,9 +258,13 @@ function Write-ThePhotos {
 		$WinSize = 5,
 		$First = $null,
 		$Skip = $null,
+		[int]$FullWidth = $script:FullWidth,
 		[Switch]$SuppressCaption,
 		[Switch]$LegacyFields
 	)
+	if ($FullWidth -le 0) {
+		throw [ArgumentOutOfRangeException]::new("FullWidth", "FullWidth must be a positive number of millimeters.")
+	}
 	[System.Threading.Thread]::CurrentThread.CurrentCulture = $Culture
 
 	$jheadInput = $Path
@@ -291,15 +290,15 @@ function Write-ThePhotos {
 		[ThePhoto]$third = $null
 		if ($false `
 				-or ($pmd.IsNeighborDemanded()) `
-				-or ($pmd.IsNeighborPossible())) {
-			$other = Find-Neighbor -StartPos $i -WinSize $WinSize -PhotoList ([ref]$photos)
+				-or ($pmd.IsNeighborPossible($FullWidth))) {
+			$other = Find-Neighbor -StartPos $i -WinSize $WinSize -FullWidth $FullWidth -PhotoList ([ref]$photos)
 		}
 
 		if ($true `
 				-and $other `
 				-and $pmd.RequestThirdNeighbor()) {
 			"%% searching for third neighbor primary is $($pmd.Path)"
-			$third = Find-Neighbor -StartPos ($i + 1) -WinSize $WinSize -PhotoList ([ref]$photos)
+			$third = Find-Neighbor -StartPos ($i + 1) -WinSize $WinSize -FullWidth $FullWidth -PhotoList ([ref]$photos)
 		}
 
 		if ($pmd.ClearBefore() || ((!!$other) ? $other.ClearBefore() : $false) || ((!!$third) ? $third.ClearBefore() : $false)) {
@@ -314,7 +313,7 @@ function Write-ThePhotos {
 		}
 		"% neededSpace: $neededSpace" 
 
-		$neededSpace += Get-OptimalPhotoRowHeight -Photo $pmd -Other $other -Third $third
+		$neededSpace += Get-OptimalPhotoRowHeight -Photo $pmd -Other $other -Third $third -FullWidth $FullWidth
 		if ($pages -lt $skipPages) {
 			continue
 		}
@@ -322,44 +321,45 @@ function Write-ThePhotos {
 			return
 		}
 
-		Write-PhotoSegment -Photo $pmd -Other $other -Third $third -SuppressCaption:($SuppressCaption.ToBool())
+		Write-PhotoSegment -Photo $pmd -Other $other -Third $third -FullWidth $FullWidth -SuppressCaption:($SuppressCaption.ToBool())
 	}
-}
-
-function Get-PhotoRowWidth {
-	param(
-		[ThePhoto]$Photo,
-		[ThePhoto]$Other,
-		[ThePhoto]$Third
-	)
-	$photos = @($Photo, $Other, $Third) | Where-Object { $_ }
-	$fixedWidths = @($photos | ForEach-Object { $_.MetaJsonFromComment.FixedWidth } | Where-Object { $_ })
-	$width = $script:MaxNeighborRowWidth
-	if ($fixedWidths) {
-		$width = ($fixedWidths | Measure-Object -Minimum).Minimum
-	}
-	$delta = ($photos | ForEach-Object { [int]($_.MetaJsonFromComment.FixedWidthDelta ?? 0) } | Measure-Object -Sum).Sum
-	return $width + $delta
 }
 
 function Get-OptimalPhotoRowHeight {
 	param(
 		[ThePhoto]$Photo,
 		[ThePhoto]$Other,
-		[ThePhoto]$Third
+		[ThePhoto]$Third,
+		[int]$FullWidth
 	)
 	$photos = @($Photo, $Other, $Third) | Where-Object { $null -ne $_ }
 	if (-not $photos) {
 		return 0
 	}
+	$rowMaxHeight = Get-PhotoRowMaxHeight -Photo $Photo -Other $Other -Third $Third
 	$aspectRatioSum = 0.0
 	foreach ($photo in $photos) {
 		if (($photo.Width -le 0) -or ($photo.Height -le 0)) {
-			return $script:MaxPageHeight
+			return $rowMaxHeight
 		}
 		$aspectRatioSum += [double]$photo.Width / $photo.Height
 	}
-	return (Get-PhotoRowWidth -Photo $Photo -Other $Other -Third $Third) / $aspectRatioSum
+	$availableImageWidth = $FullWidth - (2 * $script:FrameBorderWidth * $photos.Count)
+	return [Math]::Min([double]$rowMaxHeight, [double]($availableImageWidth / $aspectRatioSum))
+}
+
+function Get-PhotoRowMaxHeight {
+	param(
+		[ThePhoto]$Photo,
+		[ThePhoto]$Other,
+		[ThePhoto]$Third
+	)
+	$photos = @($Photo, $Other, $Third) | Where-Object { $null -ne $_ }
+	$picHeights = @($photos | ForEach-Object { $_.MetaJsonFromComment.PicHeight } | Where-Object { $null -ne $_ })
+	if ($picHeights) {
+		return ($picHeights | Measure-Object -Minimum).Minimum
+	}
+	return $script:MaxRowHeight
 }
 
 function Find-Neighbor {
@@ -367,6 +367,7 @@ function Find-Neighbor {
 	param (
 		$StartPos,
 		$WinSize,
+		[int]$FullWidth,
 		$PhotoList
 	)
 	$r = @()
@@ -375,7 +376,7 @@ function Find-Neighbor {
 		[ThePhoto]$other = $PhotoList.Value[$j]
 		if ( $true `
 				-and ($other) `
-				-and ($other.IsNeighborPossible() -or $other.IsNeighborDemanded())) {
+				-and ($other.IsNeighborPossible($FullWidth) -or $other.IsNeighborDemanded())) {
 			$PhotoList.Value[$j] = $null
 			return $other
 		}
@@ -387,23 +388,14 @@ function Write-PhotoSegment {
 		[ThePhoto]$Photo,
 		[ThePhoto]$Other = $null,
 		[ThePhoto]$Third = $null,
+		[int]$FullWidth,
 		[Switch]$SuppressCaption
 	)
-	$rowWidth = Get-PhotoRowWidth -Photo $Photo -Other $Other -Third $Third
-	$rowPhotos = @($Photo, $Other, $Third) | Where-Object { $_ }
-	$gapCount = $rowPhotos.Count - 1
-	$gapWidth = 0.0
-	if ($gapCount -gt 0) {
-		$gapWidth = [Math]::Max(0.0, ([double]$script:MaxPicWidth - $rowWidth) / $gapCount)
-	}
-	$gapText = $gapWidth.ToString("0.####", [System.Globalization.CultureInfo]::InvariantCulture)
 	# the row's background color is taken from the first photo in the row that sets BgColor
 	$bgColor = @($Photo, $Other, $Third) | Where-Object { $_ } `
 	| ForEach-Object { $_.MetaJsonFromComment.BgColor } | Where-Object { $_ } | Select-Object -First 1
-	$rowOptions = @("fullwidth=${rowWidth}mm", "gap=${gapText}mm")
-	if ($Other) {
-		$rowOptions += "picheight=$($script:MaxMultiRowHeight)mm"
-	}
+	$rowMaxHeight = Get-PhotoRowMaxHeight -Photo $Photo -Other $Other -Third $Third
+	$rowOptions = @("fullwidth=${FullWidth}mm", "gap=auto", "picheight=${rowMaxHeight}mm")
 	if ($bgColor) {
 		$rowOptions += "bgcolor=$bgColor"
 	}

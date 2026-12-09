@@ -8,7 +8,7 @@
             "name": "Create PhotoBook",
             "type": "PowerShell",
             "request": "launch",
-            "script": "import-module ${workspaceFolder}/lib/pwsh/ThePhotobook.psd1 -force; write-thePhotos -Path ./media/*  -SortProperty Path -Verbose > content.tex; make",
+            "script": "import-module ${workspaceFolder}/lib/pwsh/ThePhotobook.psd1 -force; write-thePhotos -FullWidth 150 -Path ./media/*  -SortProperty Path -Verbose > content.tex; make",
             "cwd": "${workspaceFolder}/content"
         },
         {
