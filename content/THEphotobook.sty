@@ -49,6 +49,10 @@
 \@filenamesfalse
 \newcommand\filenames{\@filenamestrue}
 
+% rows are floats stacked on a float page: fixed gap between them (the default stretches
+% with 2fil), the free page space is split above and below the block by \@fptop/\@fpbot
+\setlength{\@fpsep}{8pt plus 0.3fil}
+
 \newlength{\framewidth}%
 \newlength{\picwidth}%
 \newlength{\picwidthA}%

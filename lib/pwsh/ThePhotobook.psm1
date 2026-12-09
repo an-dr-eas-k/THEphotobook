@@ -5,10 +5,10 @@
 #
 
 $script:MaxPicWidth = 170
-$script:MaxNeighborRowWidth = 150
+$script:MaxNeighborRowWidth = 160
 $script:MaxPageHeight = 160
 $script:NeighborReferenceHeight = 115
-$script:MaxMultiRowHeight = 115
+$script:MaxMultiRowHeight = 123
 $script:CaptionInTitle = $true
 # German month names for caption dates; .NET month names depend on the machine's culture, so they are spelled out here
 $script:GermanMonths = @("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember")
